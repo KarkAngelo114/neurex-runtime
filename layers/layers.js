@@ -19,6 +19,7 @@ const embedding = require('./layer_functions/embeddingLayer');
 const rnn = require('./layer_functions/recurrentCell');
 const transConv = require('./layer_functions/transConv');
 const reshaper = require('./layer_functions/reshape');
+const simple_attention = require('./layer_functions/simpleAttention');
 
 
 class Layers {
@@ -90,7 +91,7 @@ class Layers {
      * Allows you to build a layer with number of neurons and the activation function to use in a layer. Stacking more layers will
      * build connected layers or multilayer perceptron
      */
-    connectedLayer(layer_size = 5, activation_function = 'relu') {
+    connectedLayer(layer_size = 5, activation_function = 'relu', useBias = true) {
         try {
 
             if (!activation_function || !layer_size || layer_size <= 0) {
@@ -108,6 +109,8 @@ class Layers {
                 activation_function: activation[function_name], 
                 derivative_activation_function: activation.derivatives[function_name],
                 layer_size: layer_size,
+                isParametric: true,
+                useBias: useBias,
                 feedforward: (input, current_layer, pointer) => ann.feedforward(input, current_layer, pointer),
             };
         }
@@ -129,7 +132,7 @@ class Layers {
      *
      * Allows you to add convolutional layers in your model architecture in sequential building.
      */
-    convolutionalLayer(filters = 1, strides = 1, kernel_size = [3, 3], activation_function = 'relu', padding = 'same') {
+    convolutionalLayer(filters = 1, strides = 1, kernel_size = [3, 3], activation_function = 'relu', padding = 'same', useBias = true) {
         try {
             if (!filters || filters <= 0) throw new Error(`[ERROR]-------- Filters cannot be empty, less than or equal to 0. Filters: ${filters}`);
             if (!strides || strides <= 0) throw new Error(`[ERROR]-------- Strides cannot be empty, less that or equal to 0. Strides: ${strides}`);
@@ -158,6 +161,8 @@ class Layers {
                 filters: filters,
                 padding: padding.toLowerCase(),
                 strides: strides,
+                isParametric: true,
+                useBias: useBias,
                 feedforward: (input, current_layer, pointer) => cnn.feedforward(input, current_layer, pointer),
             }
         }
@@ -195,6 +200,7 @@ class Layers {
                 poolSize: poolSize,
                 padding: padding,
                 strides: strides,
+                isParametric: false,
                 feedforward: (input, current_layer, pointer) => maxpool.feedforward(input, current_layer, pointer),
             }
         }
@@ -209,9 +215,8 @@ class Layers {
      * @param {Number} units This is the number of hidden units (neurons) in the layer. It dictates the dimensionality of the layer's output space and its internal memory state. 
      * @param {String} activation_function The activation function applied to the internal hidden state. Default value is `tanh`.
      * @param {Boolean} return_sequence default value is `false`. If `false`, Outputs only the final hidden state vector at the very last time step. If set to `true`, Outputs the hidden state vector for every single time step in the sequence. Must be set to `true` if another RNN layer follows.
-     * @param {Boolean} return_state default value is `false`. If `true`, the layer will return its final hidden state vector as a separate tensor alongside its standard output.
      */
-    recurrentCell(units, activation_function = "tanh", return_sequence = false, return_state = false) {
+    recurrentCell(units, activation_function = "tanh", return_sequence = false, useBias = true) {
         try {
             let function_name = activation_function.toLowerCase();
 
@@ -225,6 +230,8 @@ class Layers {
                 units: units,
                 return_sequence: return_sequence,
                 return_state: return_state,
+                isParametric: true,
+                useBias: useBias,
                 feedforward: (input, current_layer, pointer) => rnn.feedforward(input, current_layer, pointer),
             }
         }
@@ -287,6 +294,26 @@ class Layers {
             console.error(error);
             process.exit(1);
         }
+    }
+
+    /**
+     * @method `simpleAttention` layer is the implementation of an attention mechanism in its basic form.
+     * @param {Boolean} useBias when set to `false`, the layer will not use bias and will skip bias initialization. Default value is `true`. 
+     * @return {Object} simple attention layer configs
+     */
+    simpleAttention(useBias = true) {
+
+        let function_name = "softmax";// default is softmax
+
+        return {
+            layer_name: "Simple Attention",
+            useBias: useBias,
+            activation_function: activation[function_name], 
+            derivative_activation_function: activation.derivatives[function_name],
+            isParametric: true,
+            useBias: useBias,
+            feedforward: (input, current_layer, pointer) => simple_attention.feedforward(input, current_layer, pointer),
+        };
     }
 }
 

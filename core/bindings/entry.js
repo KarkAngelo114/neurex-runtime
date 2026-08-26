@@ -1,4 +1,5 @@
-const { getGlobalParams } = require('../../params_init')
+const { getGlobalParams } = require('../../params_init');
+const { unpackQKV, transpose2D } = require('../../utils/utils');
 
 /**
   * this runtime version only needs feedforward related functions.
@@ -212,6 +213,78 @@ const transConv = (input, inputShape, outputShape, strides, filters, weightShape
     getGlobalParams().globalBiases[pointer],
 );
 
+/**
+ * "☑️"
+ * @param {Float32Array} arr1 
+ * @param {Float32Array} arr2 
+ * @param {Number} inputSize 
+ * @param {Number} outputSize 
+ * @returns {Float32Array}
+ */
+const dotProduct = (arr1, arr2, inputSize, outputSize) => functions.dotProduct(arr1, arr2, inputSize, outputSize);
+
+const scale = (input, scalingValue) => functions.scale(input, scalingValue);
+
+/**
+ * 
+ * @param {Float32Array} input 
+ * @param {Object} layerData 
+ * @param {Number} pointer 
+ * @returns 
+ */
+const CoreAttention = (input, layerData, pointer) => {
+    const { embedDim, dkRoot, seqLen } = layerData;
+    const weights = getGlobalParams().globalWeights[pointer];
+    const biases = getGlobalParams().globalBiases[pointer];
+
+    const {Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias} = unpackQKV(weights, biases, null, null, embedDim);
+
+    const Q = new Float32Array(seqLen * embedDim);
+    const K = new Float32Array(seqLen * embedDim);
+    const V = new Float32Array(seqLen * embedDim);
+
+    for (let t = 0; t < seqLen; t++) {
+        const tokenVec = input.subarray(t * embedDim, (t + 1) * embedDim);
+        Q.set(functions.MatMul(tokenVec, embedDim, embedDim, Q_weights, Q_bias), t * embedDim);
+        K.set(functions.MatMul(tokenVec, embedDim, embedDim, K_weights, K_bias), t * embedDim);
+        V.set(functions.MatMul(tokenVec, embedDim, embedDim, V_weights, V_bias), t * embedDim);
+    }
+
+    const transpose_K = transpose2D(K, seqLen, embedDim);
+
+    const scores = new Float32Array(seqLen * seqLen);
+    for (let t = 0; t < seqLen; t++) {
+        const Qrow = Q.subarray(t * embedDim, (t + 1) * embedDim);
+        const rowScores = dotProduct(Qrow, transpose_K, embedDim, seqLen); // inputSize=embedDim, outputSize=seqLen
+        scores.set(rowScores, t * seqLen);
+    }
+
+    const scaledvals = scale(scores, dkRoot);
+
+    const softmaxOutput = new Float32Array(seqLen * seqLen);
+    for (let t = 0; t < seqLen; t++) {
+        const row = scaledvals.subarray(t * seqLen, (t + 1) * seqLen);
+        softmaxOutput.set(softmax(row), t * seqLen);
+    }
+
+    const output = new Float32Array(seqLen * embedDim);
+    for (let t = 0; t < seqLen; t++) {
+        const srow = softmaxOutput.subarray(t * seqLen, (t + 1) * seqLen);
+        const orow = dotProduct(srow, V, seqLen, embedDim); // inputSize=seqLen, outputSize=embedDim
+        output.set(orow, t * embedDim);
+    }
+
+    layerData.cache = {
+        X: input,
+        Q: Q, 
+        K: K, 
+        V: V,
+        S: softmaxOutput
+    };
+    
+    return output;
+}
+
 module.exports = {
     getEmbeddings,
     MatMul,
@@ -226,6 +299,7 @@ module.exports = {
     MaxPool,
     recurrentMatMul,
     transConv,
+    CoreAttention,
     derivatives: {
         relu: drelu,
         sigmoid: dsigmoid,

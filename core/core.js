@@ -62,46 +62,40 @@ class Runtime {
             this.input_shape = modelData.input_shape;
             const layerBuilder = new Layers();
             this.layers = modelData.layers.map(layerData => {
+                
+                if (layerData.isParametric) {
+                    this.parametric_layers.push(layerData.layer_name);
+                }
+
                 let newLayer;
-                if (layerData.layer_name === "connected_layer" || layerData.layer_name === "Connected Layer") {
-                    // Recreate the connected layer with the correct activation and size
+                if (layerData.layer_name === "Connected Layer") {
                     newLayer = layerBuilder.connectedLayer(layerData.layer_size, layerData.activation_function_name);
                     newLayer.weightShape = layerData.weightShape;
                     newLayer.inputShape = layerData.inputShape;
                     newLayer.outputShape = layerData.outputShape;
-                    this.parametric_layers.push(layerData.layer_name);
-                } else if (layerData.layer_name === "input_layer" || layerData.layer_name === "Input Layer") {
-                    // Recreate the input layer. Note: The input layer doesn't have methods, so this is just for consistency
-                    newLayer = layerBuilder.inputShape({ features: layerData.layer_size });
-                } else if (layerData.layer_name === "convolutionalLayer" || layerData.layer_name === "Convolutional Layer") {
-                    // recreate Convolutional layer
+                }
+                else if (layerData.layer_name === "Convolutional Layer") {
                     newLayer = layerBuilder.convolutionalLayer(layerData.filters, layerData.strides, layerData.kernel_size, layerData.activation_function_name, layerData.padding);
                     newLayer.weightShape = layerData.weightShape;
                     newLayer.inputShape = layerData.inputShape;
                     newLayer.outputShape = layerData.outputShape;
-                    const [H, W, D] = layerData.outputShape;
-                    const totalSize = H * W * D;
-                    this.parametric_layers.push(layerData.layer_name);
-                } else if (layerData.layer_name === "maxPooling" || layerData.layer_name === "Max Pooling") {
+                } else if (layerData.layer_name === "Max Pooling") {
                     newLayer = layerBuilder.maxPooling(layerData.poolSize, layerData.strides, layerData.padding);
                     newLayer.inputShape = layerData.inputShape;
                     newLayer.outputShape = layerData.outputShape;
-                    const [H, W, D] = layerData.outputShape;
-                    const totalSize = H * W * D;
                 }
-                else if (layerData.layer_name === "EmbeddingLayer" || layerData.layer_name === "Embedding Layer") {
+                else if (layerData.layer_name === "Embedding Layer") {
                     const vocabSize = layerData.vocabSize;
                     const embeddingDim = layerData.embeddingDim;
                     const sequence_length = layerData.maxSequenceLength;
                     const outputSize = sequence_length * embeddingDim;
                     newLayer = layerBuilder.embeddingLayer(vocabSize, embeddingDim, sequence_length);
-                    newLayer.inputShape = [];
-                    newLayer.outputShape = [1, 1, outputSize];
+                    newLayer.inputShape = [1, 1, sequence_length];
+                    newLayer.outputShape = [1, 1, embeddingDim, sequence_length];
                     newLayer.weightShape = [vocabSize, embeddingDim];
                     newLayer.outputSize = outputSize;
-                    this.parametric_layers.push(layerData.layer_name);
                 }
-                else if (layerData.layer_name === "recurrent_cell" || layerData.layer_name === "Recurrent Cell") {
+                else if (layerData.layer_name === "Recurrent Cell") {
                     const units = layerData.units;
                     const return_sequence = layerData.return_sequence || false;
                     const return_state = layerData.return_state || false;
@@ -110,9 +104,8 @@ class Runtime {
                     newLayer.inputShape = layerData.inputShape;
                     newLayer.outputShape = layerData.outputShape;
                     newLayer.maxSequenceLength = layerData.maxSequenceLength || 1;
-                    this.parametric_layers.push(layerData.layer_name);
                 }
-                else if (layerData.layer_name === "transConvLayer" || layerData.layer_name === "Trans Convolution") {
+                else if (layerData.layer_name === "Trans Convolution") {
                     const filters = layerData.filters;
                     const strides = layerData.strides;
                     const kernelSize = layerData.kernel_size
@@ -120,13 +113,21 @@ class Runtime {
                     newLayer.weightShape = layerData.weightShape;
                     newLayer.inputShape = layerData.inputShape;
                     newLayer.outputShape = layerData.outputShape;
-                    this.parametric_layers.push(layerData.layer_name);
                 }
                 else if (layerData.layer_name === "Reshape") {
                     newLayer = layerBuilder.reshape(layerData.targetShape);
                     newLayer.weightShape = layerData.weightShape;
                     newLayer.inputShape = layerData.inputShape;
                     newLayer.outputShape = layerData.outputShape;
+                }
+                else if (layerData.layer_name === "Simple Attention") {
+                    newLayer = layerBuilder.simpleAttention(layerData.useBias);
+                    newLayer.weightShape = layerData.weightShape;
+                    newLayer.inputShape = layerData.inputShape;
+                    newLayer.outputShape = layerData.outputShape;
+                    newLayer.dkRoot = layerData.dkRoot;
+                    newLayer.embedDim = layerData.embeddingDim;
+                    newLayer.seqLen = layerData.maxSequenceLength;
                 }
                 else {
                     throw new Error(`[ERROR] Unknown layer type '${layerData.layer_name}' found in model.`);

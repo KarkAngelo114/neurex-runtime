@@ -31,6 +31,188 @@ function requireGlobals () {
 	return globals;
 }
 
+var utils;
+var hasRequiredUtils;
+
+function requireUtils () {
+	if (hasRequiredUtils) return utils;
+	hasRequiredUtils = 1;
+	const calculateTensorShape = (inputHeight, inputWidth, kernelHeight, kernelWidth, depth, stride, padding) => {
+	    // console.log(inputHeight, inputWidth, kernelHeight, kernelWidth, depth, stride, padding);
+	    let oH, oW;
+	    if (padding === "same") {
+	        oH = Math.ceil(inputHeight / stride);
+	        oW = Math.ceil(inputWidth / stride);
+	    } else {
+	        oH = Math.floor((inputHeight - kernelHeight) / stride + 1);
+	        oW = Math.floor((inputWidth - kernelWidth) / stride + 1);
+	    }
+
+	    return {
+	        OutputHeight: oH,
+	        OutputWidth: oW,
+	        CalculatedTensorShape: oH * oW * depth
+	    };
+	};
+
+	/**
+	 * 
+	 * @param {Number} inputH - height of the input
+	 * @param {Number} inputW - width of the input 
+	 * @param {Number} kernelH - height of the kernel
+	 * @param {Number} kernelW - width of the kernel
+	 * @param {Number} stride - stride value
+	 * @param {String} padding - "same" or "valid"
+	 * @returns 
+	 */
+	const getPaddingSizes = (inputH, inputW, kernelH, kernelW, stride, padding) => {
+	    if (padding === "valid") {
+	        return { top: 0, bottom: 0, left: 0, right: 0 };
+	    }
+
+	    // Standard formula for total padding needed
+	    const outputH = Math.ceil(inputH / stride);
+	    const outputW = Math.ceil(inputW / stride);
+
+	    const padH = Math.max(0, (outputH - 1) * stride + kernelH - inputH);
+	    const padW = Math.max(0, (outputW - 1) * stride + kernelW - inputW);
+
+	    // Distribute padding to sides (asymmetric if necessary)
+	    return {
+	        top: Math.floor(padH / 2),
+	        bottom: padH - Math.floor(padH / 2),
+	        left: Math.floor(padW / 2),
+	        right: padW - Math.floor(padW / 2)
+	    };
+	};
+
+	/**
+	 * 
+	 * @param {Array<Float32Array>} chunks an array collection of float32 array 
+	 * @returns { Float32Array }
+	 */
+	const concatenateFloat32Array = (chunks) => {
+	    const totalLength = chunks.reduce((acc, chunk) => acc + chunk.length, 0);
+	    const result = new Float32Array(totalLength);
+	    
+	    // 2. Copy each chunk into the target position
+	    let offset = 0;
+	    for (const chunk of chunks) {
+	        result.set(chunk, offset);
+	        offset += chunk.length;
+	    }
+	    
+	    return result;
+	};
+
+	/**
+	 * @function unpackQKV allows you to unpack parameters of weights and biases of Q, K and V as well as the weights and biases zeroed accumulator
+	 * @param {Float32Array} weights QKV weights concatenated to one contagious array. (Nullable)
+	 * @param {Float32Array} biases QKV biases concatenated to one contagious array. (Nullable)
+	 * @param {Float32Array} weightGrads QKV weightsGrads concatenated to one contagious array. (Nullable)
+	 * @param {Float32Array} biasesGrads QKV biasesGrads concatenated to one contagious array. (Nullable)
+	 * @param {Number} embeddingDim embedding dimension value
+	 * @returns {{ 
+	 *   Q_weights: Float32Array, 
+	 *   K_weights: Float32Array, 
+	 *   V_weights: Float32Array, 
+	 *   Q_bias: Floa32Array, 
+	 *   K_bias: Float32Array, 
+	 *   V_bias: Float32Array,
+	 *   Q_weightGrads: Float32Array,
+	 *   K_weightGrads: Float32Array,
+	 *   V_weightGrads: Float32Array,
+	 *   Q_biasGrads: Float32Array,
+	 *   K_biasGrads: Float32Array,
+	 *   V_biasGrads: Float32Array,
+	 * }}
+	 *
+	 *
+	 *
+	 *
+	 */
+	const unpackQKV = (weights, biases, weightGrads, biasGrads, embeddingDim) => {
+	    const matrixSize = embeddingDim * embeddingDim;
+	    let Qw; // Q_weights
+	    let Kw; // K_weights
+	    let Vw; // V_weights
+	    let Qb; // Q_bias
+	    let Kb; // K_bias
+	    let Vb; // V_bias
+	    let QwG; // Q_weightGrads
+	    let KwG; // K_weightGrads
+	    let VwG; // V_weightGrads
+	    let QbG; // Q_biasGrads
+	    let KbG; // K_biasGrads
+	    let VbG; // V_biasGrads
+
+	    if (weights) {
+	        Qw = weights.subarray(0, matrixSize);
+	        Kw = weights.subarray(matrixSize, matrixSize * 2);
+	        Vw = weights.subarray(matrixSize * 2, matrixSize * 3);
+	    }
+
+	    if (biases) {
+	        Qb = biases.subarray(0, embeddingDim);
+	        Kb = biases.subarray(embeddingDim, embeddingDim * 2);
+	        Vb = biases.subarray(embeddingDim * 2, embeddingDim * 3);
+	    }
+
+	    if (weightGrads) {
+	        QwG = weightGrads.subarray(0, matrixSize);
+	        KwG = weightGrads.subarray(matrixSize, matrixSize * 2);
+	        VwG = weightGrads.subarray(matrixSize * 2, matrixSize * 3);
+	    }
+
+	    if (biasGrads) {
+	        QbG = biasGrads.subarray(0, embeddingDim);
+	        KbG = biasGrads.subarray(embeddingDim, embeddingDim * 2);
+	        VbG = biasGrads.subarray(embeddingDim * 2, embeddingDim * 3);
+	    }
+
+	    return { 
+	        Q_weights: Qw, 
+	        K_weights: Kw, 
+	        V_weights: Vw, 
+	        Q_bias: Qb, 
+	        K_bias: Kb, 
+	        V_bias: Vb,
+	        Q_weightGrads: QwG,
+	        K_weightGrads: KwG,
+	        V_weightGrads: VwG,
+	        Q_biasGrads: QbG,
+	        K_biasGrads: KbG,
+	        V_biasGrads: VbG
+	    };
+	};
+
+	/**
+	 * Transposes a flattened 1D Float32Array representing a 2D matrix [rows x cols]
+	 * @param {Float32Array} matrix - Flattened matrix
+	 * @param {Number} rows - Number of rows
+	 * @param {Number} cols - Number of columns
+	 * @returns {Float32Array} Transposed flattened matrix [cols x rows]
+	 */
+	function transpose2D(matrix, rows, cols) {
+	    const output = new Float32Array(rows * cols);
+	    for (let r = 0; r < rows; r++) {
+	        for (let c = 0; c < cols; c++) {
+	            output[c * rows + r] = matrix[r * cols + c];
+	        }
+	    }
+	    return output;
+	}
+
+	utils = {
+	    calculateTensorShape,
+	    getPaddingSizes,
+	    concatenateFloat32Array,
+	    unpackQKV,
+	    transpose2D
+	};
+	return utils;
+}
+
 var float32Ops;
 var hasRequiredFloat32Ops;
 
@@ -438,6 +620,34 @@ function requireFloat32Ops () {
 	    return output;
 	};
 
+	const scale = (input, scalingValue) => {
+	    const output = input;
+
+	    for (let i = 0; i < input.length; i++) {
+	        output[i] /= scalingValue;
+	    }
+
+	    return output;
+	};
+
+	const dotProduct = (arr1, arr2, inputSize, outputSize) => {
+	    const output = new Float32Array(outputSize);
+
+	    for (let i = 0; i < inputSize; i++) {
+	        const inputVal = arr1[i];
+
+	        const rowStart = i * outputSize;
+	        const rowEnd = rowStart + outputSize;
+	        const inputVal2 = arr2.subarray(rowStart, rowEnd);
+
+	        for (let j = 0; j < outputSize; j++) {
+	            output[j] += inputVal * inputVal2[j];
+	        }
+	    }
+
+	    return output;
+	};
+
 
 	float32Ops = {
 	    Relu,
@@ -458,7 +668,9 @@ function requireFloat32Ops () {
 	    Convolve,
 	    MaxPooling,
 	    recurrentMatMul,
-	    transConv
+	    transConv,
+	    scale,
+	    dotProduct
 	};
 	return float32Ops;
 }
@@ -470,6 +682,7 @@ function requireEntry () {
 	if (hasRequiredEntry) return entry;
 	hasRequiredEntry = 1;
 	const { getGlobalParams } = requireGlobals();
+	const { unpackQKV, transpose2D } = requireUtils();
 
 	/**
 	  * this runtime version only needs feedforward related functions.
@@ -683,6 +896,78 @@ function requireEntry () {
 	    getGlobalParams().globalBiases[pointer],
 	);
 
+	/**
+	 * "☑️"
+	 * @param {Float32Array} arr1 
+	 * @param {Float32Array} arr2 
+	 * @param {Number} inputSize 
+	 * @param {Number} outputSize 
+	 * @returns {Float32Array}
+	 */
+	const dotProduct = (arr1, arr2, inputSize, outputSize) => functions.dotProduct(arr1, arr2, inputSize, outputSize);
+
+	const scale = (input, scalingValue) => functions.scale(input, scalingValue);
+
+	/**
+	 * 
+	 * @param {Float32Array} input 
+	 * @param {Object} layerData 
+	 * @param {Number} pointer 
+	 * @returns 
+	 */
+	const CoreAttention = (input, layerData, pointer) => {
+	    const { embedDim, dkRoot, seqLen } = layerData;
+	    const weights = getGlobalParams().globalWeights[pointer];
+	    const biases = getGlobalParams().globalBiases[pointer];
+
+	    const {Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias} = unpackQKV(weights, biases, null, null, embedDim);
+
+	    const Q = new Float32Array(seqLen * embedDim);
+	    const K = new Float32Array(seqLen * embedDim);
+	    const V = new Float32Array(seqLen * embedDim);
+
+	    for (let t = 0; t < seqLen; t++) {
+	        const tokenVec = input.subarray(t * embedDim, (t + 1) * embedDim);
+	        Q.set(functions.MatMul(tokenVec, embedDim, embedDim, Q_weights, Q_bias), t * embedDim);
+	        K.set(functions.MatMul(tokenVec, embedDim, embedDim, K_weights, K_bias), t * embedDim);
+	        V.set(functions.MatMul(tokenVec, embedDim, embedDim, V_weights, V_bias), t * embedDim);
+	    }
+
+	    const transpose_K = transpose2D(K, seqLen, embedDim);
+
+	    const scores = new Float32Array(seqLen * seqLen);
+	    for (let t = 0; t < seqLen; t++) {
+	        const Qrow = Q.subarray(t * embedDim, (t + 1) * embedDim);
+	        const rowScores = dotProduct(Qrow, transpose_K, embedDim, seqLen); // inputSize=embedDim, outputSize=seqLen
+	        scores.set(rowScores, t * seqLen);
+	    }
+
+	    const scaledvals = scale(scores, dkRoot);
+
+	    const softmaxOutput = new Float32Array(seqLen * seqLen);
+	    for (let t = 0; t < seqLen; t++) {
+	        const row = scaledvals.subarray(t * seqLen, (t + 1) * seqLen);
+	        softmaxOutput.set(softmax(row), t * seqLen);
+	    }
+
+	    const output = new Float32Array(seqLen * embedDim);
+	    for (let t = 0; t < seqLen; t++) {
+	        const srow = softmaxOutput.subarray(t * seqLen, (t + 1) * seqLen);
+	        const orow = dotProduct(srow, V, seqLen, embedDim); // inputSize=seqLen, outputSize=embedDim
+	        output.set(orow, t * embedDim);
+	    }
+
+	    layerData.cache = {
+	        X: input,
+	        Q: Q, 
+	        K: K, 
+	        V: V,
+	        S: softmaxOutput
+	    };
+	    
+	    return output;
+	};
+
 	entry = {
 	    getEmbeddings,
 	    MatMul,
@@ -697,6 +982,7 @@ function requireEntry () {
 	    MaxPool,
 	    recurrentMatMul,
 	    transConv,
+	    CoreAttention,
 	    derivatives: {
 	        relu: drelu,
 	        sigmoid: dsigmoid,
@@ -796,88 +1082,6 @@ function requireConnectedLayer () {
 	    feedforward
 	};
 	return connectedLayer;
-}
-
-var utils;
-var hasRequiredUtils;
-
-function requireUtils () {
-	if (hasRequiredUtils) return utils;
-	hasRequiredUtils = 1;
-	const calculateTensorShape = (inputHeight, inputWidth, kernelHeight, kernelWidth, depth, stride, padding) => {
-	    // console.log(inputHeight, inputWidth, kernelHeight, kernelWidth, depth, stride, padding);
-	    let oH, oW;
-	    if (padding === "same") {
-	        oH = Math.ceil(inputHeight / stride);
-	        oW = Math.ceil(inputWidth / stride);
-	    } else {
-	        oH = Math.floor((inputHeight - kernelHeight) / stride + 1);
-	        oW = Math.floor((inputWidth - kernelWidth) / stride + 1);
-	    }
-
-	    return {
-	        OutputHeight: oH,
-	        OutputWidth: oW,
-	        CalculatedTensorShape: oH * oW * depth
-	    };
-	};
-
-	/**
-	 * 
-	 * @param {Number} inputH - height of the input
-	 * @param {Number} inputW - width of the input 
-	 * @param {Number} kernelH - height of the kernel
-	 * @param {Number} kernelW - width of the kernel
-	 * @param {Number} stride - stride value
-	 * @param {String} padding - "same" or "valid"
-	 * @returns 
-	 */
-	const getPaddingSizes = (inputH, inputW, kernelH, kernelW, stride, padding) => {
-	    if (padding === "valid") {
-	        return { top: 0, bottom: 0, left: 0, right: 0 };
-	    }
-
-	    // Standard formula for total padding needed
-	    const outputH = Math.ceil(inputH / stride);
-	    const outputW = Math.ceil(inputW / stride);
-
-	    const padH = Math.max(0, (outputH - 1) * stride + kernelH - inputH);
-	    const padW = Math.max(0, (outputW - 1) * stride + kernelW - inputW);
-
-	    // Distribute padding to sides (asymmetric if necessary)
-	    return {
-	        top: Math.floor(padH / 2),
-	        bottom: padH - Math.floor(padH / 2),
-	        left: Math.floor(padW / 2),
-	        right: padW - Math.floor(padW / 2)
-	    };
-	};
-
-	/**
-	 * 
-	 * @param {Array<Float32Array>} chunks an array collection of float32 array 
-	 * @returns { Float32Array }
-	 */
-	const concatenateFloat32Array = (chunks) => {
-	    const totalLength = chunks.reduce((acc, chunk) => acc + chunk.length, 0);
-	    const result = new Float32Array(totalLength);
-	    
-	    // 2. Copy each chunk into the target position
-	    let offset = 0;
-	    for (const chunk of chunks) {
-	        result.set(chunk, offset);
-	        offset += chunk.length;
-	    }
-	    
-	    return result;
-	};
-
-	utils = {
-	    calculateTensorShape,
-	    getPaddingSizes,
-	    concatenateFloat32Array
-	};
-	return utils;
 }
 
 var convolutionalLayer;
@@ -1171,6 +1375,39 @@ function requireReshape () {
 	return reshape;
 }
 
+var simpleAttention;
+var hasRequiredSimpleAttention;
+
+function requireSimpleAttention () {
+	if (hasRequiredSimpleAttention) return simpleAttention;
+	hasRequiredSimpleAttention = 1;
+	const { CoreAttention } = requireEntry();
+
+	/**
+	 * The feedforward logic of this layer
+	 * @param {Float32Array} input input features 
+	 * @param {Object} current_layer current layer object coonfiguration
+	 * @param {Number} pointer a pointer to be used for getting the corresponding weights and biases
+	 * @returns {{ outputs: Float32Array, z_values: Float32Array, incrementor_value: Number }}
+	 */
+	const feedforward = (input, current_layer, pointer) => {
+	    const output = CoreAttention(input, current_layer, pointer);
+
+	    if (output.some(v => Number.isNaN(v))) throw new Error("[ERROR]---- output array has NaNs (Simple Attention during feed forward)");
+
+	    return {
+	        outputs: output,
+	        z_values: output,
+	        incrementor_value: 1
+	    };
+	};
+
+	simpleAttention = {
+	    feedforward,
+	};
+	return simpleAttention;
+}
+
 /**
  * Neurex follows a Plugin-style architecture where in modifications on the core engine (the core file) are minimal and the logic are exposed by these methods of the Layers class.
  * This allows the library to be extensible, flexible, and clean separation of concern without touching the core engine
@@ -1198,6 +1435,7 @@ function requireLayers () {
 	const rnn = requireRecurrentCell();
 	const transConv = requireTransConv();
 	const reshaper = requireReshape();
+	const simple_attention = requireSimpleAttention();
 
 
 	class Layers {
@@ -1269,7 +1507,7 @@ function requireLayers () {
 	     * Allows you to build a layer with number of neurons and the activation function to use in a layer. Stacking more layers will
 	     * build connected layers or multilayer perceptron
 	     */
-	    connectedLayer(layer_size = 5, activation_function = 'relu') {
+	    connectedLayer(layer_size = 5, activation_function = 'relu', useBias = true) {
 	        try {
 
 	            if (!activation_function || !layer_size || layer_size <= 0) {
@@ -1287,6 +1525,8 @@ function requireLayers () {
 	                activation_function: activation[function_name], 
 	                derivative_activation_function: activation.derivatives[function_name],
 	                layer_size: layer_size,
+	                isParametric: true,
+	                useBias: useBias,
 	                feedforward: (input, current_layer, pointer) => ann.feedforward(input, current_layer, pointer),
 	            };
 	        }
@@ -1308,7 +1548,7 @@ function requireLayers () {
 	     *
 	     * Allows you to add convolutional layers in your model architecture in sequential building.
 	     */
-	    convolutionalLayer(filters = 1, strides = 1, kernel_size = [3, 3], activation_function = 'relu', padding = 'same') {
+	    convolutionalLayer(filters = 1, strides = 1, kernel_size = [3, 3], activation_function = 'relu', padding = 'same', useBias = true) {
 	        try {
 	            if (!filters || filters <= 0) throw new Error(`[ERROR]-------- Filters cannot be empty, less than or equal to 0. Filters: ${filters}`);
 	            if (!strides || strides <= 0) throw new Error(`[ERROR]-------- Strides cannot be empty, less that or equal to 0. Strides: ${strides}`);
@@ -1337,6 +1577,8 @@ function requireLayers () {
 	                filters: filters,
 	                padding: padding.toLowerCase(),
 	                strides: strides,
+	                isParametric: true,
+	                useBias: useBias,
 	                feedforward: (input, current_layer, pointer) => cnn.feedforward(input, current_layer, pointer),
 	            }
 	        }
@@ -1374,6 +1616,7 @@ function requireLayers () {
 	                poolSize: poolSize,
 	                padding: padding,
 	                strides: strides,
+	                isParametric: false,
 	                feedforward: (input, current_layer, pointer) => maxpool.feedforward(input, current_layer, pointer),
 	            }
 	        }
@@ -1388,9 +1631,8 @@ function requireLayers () {
 	     * @param {Number} units This is the number of hidden units (neurons) in the layer. It dictates the dimensionality of the layer's output space and its internal memory state. 
 	     * @param {String} activation_function The activation function applied to the internal hidden state. Default value is `tanh`.
 	     * @param {Boolean} return_sequence default value is `false`. If `false`, Outputs only the final hidden state vector at the very last time step. If set to `true`, Outputs the hidden state vector for every single time step in the sequence. Must be set to `true` if another RNN layer follows.
-	     * @param {Boolean} return_state default value is `false`. If `true`, the layer will return its final hidden state vector as a separate tensor alongside its standard output.
 	     */
-	    recurrentCell(units, activation_function = "tanh", return_sequence = false, return_state = false) {
+	    recurrentCell(units, activation_function = "tanh", return_sequence = false, useBias = true) {
 	        try {
 	            let function_name = activation_function.toLowerCase();
 
@@ -1404,6 +1646,8 @@ function requireLayers () {
 	                units: units,
 	                return_sequence: return_sequence,
 	                return_state: return_state,
+	                isParametric: true,
+	                useBias: useBias,
 	                feedforward: (input, current_layer, pointer) => rnn.feedforward(input, current_layer, pointer),
 	            }
 	        }
@@ -1466,6 +1710,26 @@ function requireLayers () {
 	            console.error(error);
 	            process.exit(1);
 	        }
+	    }
+
+	    /**
+	     * @method `simpleAttention` layer is the implementation of an attention mechanism in its basic form.
+	     * @param {Boolean} useBias when set to `false`, the layer will not use bias and will skip bias initialization. Default value is `true`. 
+	     * @return {Object} simple attention layer configs
+	     */
+	    simpleAttention(useBias = true) {
+
+	        let function_name = "softmax";// default is softmax
+
+	        return {
+	            layer_name: "Simple Attention",
+	            useBias: useBias,
+	            activation_function: activation[function_name], 
+	            derivative_activation_function: activation.derivatives[function_name],
+	            isParametric: true,
+	            useBias: useBias,
+	            feedforward: (input, current_layer, pointer) => simple_attention.feedforward(input, current_layer, pointer),
+	        };
 	    }
 	}
 
@@ -1542,46 +1806,40 @@ function requireCore () {
 	            this.input_shape = modelData.input_shape;
 	            const layerBuilder = new Layers();
 	            this.layers = modelData.layers.map(layerData => {
+	                
+	                if (layerData.isParametric) {
+	                    this.parametric_layers.push(layerData.layer_name);
+	                }
+
 	                let newLayer;
-	                if (layerData.layer_name === "connected_layer" || layerData.layer_name === "Connected Layer") {
-	                    // Recreate the connected layer with the correct activation and size
+	                if (layerData.layer_name === "Connected Layer") {
 	                    newLayer = layerBuilder.connectedLayer(layerData.layer_size, layerData.activation_function_name);
 	                    newLayer.weightShape = layerData.weightShape;
 	                    newLayer.inputShape = layerData.inputShape;
 	                    newLayer.outputShape = layerData.outputShape;
-	                    this.parametric_layers.push(layerData.layer_name);
-	                } else if (layerData.layer_name === "input_layer" || layerData.layer_name === "Input Layer") {
-	                    // Recreate the input layer. Note: The input layer doesn't have methods, so this is just for consistency
-	                    newLayer = layerBuilder.inputShape({ features: layerData.layer_size });
-	                } else if (layerData.layer_name === "convolutionalLayer" || layerData.layer_name === "Convolutional Layer") {
-	                    // recreate Convolutional layer
+	                }
+	                else if (layerData.layer_name === "Convolutional Layer") {
 	                    newLayer = layerBuilder.convolutionalLayer(layerData.filters, layerData.strides, layerData.kernel_size, layerData.activation_function_name, layerData.padding);
 	                    newLayer.weightShape = layerData.weightShape;
 	                    newLayer.inputShape = layerData.inputShape;
 	                    newLayer.outputShape = layerData.outputShape;
-	                    const [H, W, D] = layerData.outputShape;
-	                    const totalSize = H * W * D;
-	                    this.parametric_layers.push(layerData.layer_name);
-	                } else if (layerData.layer_name === "maxPooling" || layerData.layer_name === "Max Pooling") {
+	                } else if (layerData.layer_name === "Max Pooling") {
 	                    newLayer = layerBuilder.maxPooling(layerData.poolSize, layerData.strides, layerData.padding);
 	                    newLayer.inputShape = layerData.inputShape;
 	                    newLayer.outputShape = layerData.outputShape;
-	                    const [H, W, D] = layerData.outputShape;
-	                    const totalSize = H * W * D;
 	                }
-	                else if (layerData.layer_name === "EmbeddingLayer" || layerData.layer_name === "Embedding Layer") {
+	                else if (layerData.layer_name === "Embedding Layer") {
 	                    const vocabSize = layerData.vocabSize;
 	                    const embeddingDim = layerData.embeddingDim;
 	                    const sequence_length = layerData.maxSequenceLength;
 	                    const outputSize = sequence_length * embeddingDim;
 	                    newLayer = layerBuilder.embeddingLayer(vocabSize, embeddingDim, sequence_length);
-	                    newLayer.inputShape = [];
-	                    newLayer.outputShape = [1, 1, outputSize];
+	                    newLayer.inputShape = [1, 1, sequence_length];
+	                    newLayer.outputShape = [1, 1, embeddingDim, sequence_length];
 	                    newLayer.weightShape = [vocabSize, embeddingDim];
 	                    newLayer.outputSize = outputSize;
-	                    this.parametric_layers.push(layerData.layer_name);
 	                }
-	                else if (layerData.layer_name === "recurrent_cell" || layerData.layer_name === "Recurrent Cell") {
+	                else if (layerData.layer_name === "Recurrent Cell") {
 	                    const units = layerData.units;
 	                    const return_sequence = layerData.return_sequence || false;
 	                    const return_state = layerData.return_state || false;
@@ -1590,9 +1848,8 @@ function requireCore () {
 	                    newLayer.inputShape = layerData.inputShape;
 	                    newLayer.outputShape = layerData.outputShape;
 	                    newLayer.maxSequenceLength = layerData.maxSequenceLength || 1;
-	                    this.parametric_layers.push(layerData.layer_name);
 	                }
-	                else if (layerData.layer_name === "transConvLayer" || layerData.layer_name === "Trans Convolution") {
+	                else if (layerData.layer_name === "Trans Convolution") {
 	                    const filters = layerData.filters;
 	                    const strides = layerData.strides;
 	                    const kernelSize = layerData.kernel_size;
@@ -1600,13 +1857,21 @@ function requireCore () {
 	                    newLayer.weightShape = layerData.weightShape;
 	                    newLayer.inputShape = layerData.inputShape;
 	                    newLayer.outputShape = layerData.outputShape;
-	                    this.parametric_layers.push(layerData.layer_name);
 	                }
 	                else if (layerData.layer_name === "Reshape") {
 	                    newLayer = layerBuilder.reshape(layerData.targetShape);
 	                    newLayer.weightShape = layerData.weightShape;
 	                    newLayer.inputShape = layerData.inputShape;
 	                    newLayer.outputShape = layerData.outputShape;
+	                }
+	                else if (layerData.layer_name === "Simple Attention") {
+	                    newLayer = layerBuilder.simpleAttention(layerData.useBias);
+	                    newLayer.weightShape = layerData.weightShape;
+	                    newLayer.inputShape = layerData.inputShape;
+	                    newLayer.outputShape = layerData.outputShape;
+	                    newLayer.dkRoot = layerData.dkRoot;
+	                    newLayer.embedDim = layerData.embeddingDim;
+	                    newLayer.seqLen = layerData.maxSequenceLength;
 	                }
 	                else {
 	                    throw new Error(`[ERROR] Unknown layer type '${layerData.layer_name}' found in model.`);

@@ -405,6 +405,34 @@ const transConv = (input, inputShape, outputShape, strides, filters, weightShape
     return output;
 };
 
+const scale = (input, scalingValue) => {
+    const output = input;
+
+    for (let i = 0; i < input.length; i++) {
+        output[i] /= scalingValue;
+    }
+
+    return output;
+}
+
+const dotProduct = (arr1, arr2, inputSize, outputSize) => {
+    const output = new Float32Array(outputSize);
+
+    for (let i = 0; i < inputSize; i++) {
+        const inputVal = arr1[i];
+
+        const rowStart = i * outputSize;
+        const rowEnd = rowStart + outputSize;
+        const inputVal2 = arr2.subarray(rowStart, rowEnd);
+
+        for (let j = 0; j < outputSize; j++) {
+            output[j] += inputVal * inputVal2[j];
+        }
+    }
+
+    return output;
+}
+
 
 module.exports = {
     Relu,
@@ -425,5 +453,7 @@ module.exports = {
     Convolve,
     MaxPooling,
     recurrentMatMul,
-    transConv
+    transConv,
+    scale,
+    dotProduct
 }
