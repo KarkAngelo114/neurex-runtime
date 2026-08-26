@@ -98,8 +98,7 @@ class Runtime {
                 else if (layerData.layer_name === "Recurrent Cell") {
                     const units = layerData.units;
                     const return_sequence = layerData.return_sequence || false;
-                    const return_state = layerData.return_state || false;
-                    newLayer = layerBuilder.recurrentCell(units, layerData.activation_function_name, return_sequence, return_state);
+                    newLayer = layerBuilder.recurrentCell(units, layerData.activation_function_name, return_sequence, layerData.useBias);
                     newLayer.weightShape = layerData.weightShape;
                     newLayer.inputShape = layerData.inputShape;
                     newLayer.outputShape = layerData.outputShape;
