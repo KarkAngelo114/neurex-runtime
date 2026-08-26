@@ -229,7 +229,6 @@ class Layers {
                 derivative_activation_function: activation.derivatives[function_name],
                 units: units,
                 return_sequence: return_sequence,
-                return_state: return_state,
                 isParametric: true,
                 useBias: useBias,
                 feedforward: (input, current_layer, pointer) => rnn.feedforward(input, current_layer, pointer),

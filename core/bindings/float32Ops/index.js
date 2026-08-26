@@ -235,7 +235,6 @@ const DilateInput = (input, shape, stride) => {
 };
 
 const MaxPooling = (arr, pool_size, inputShape, outputShape, strides) => {
-    const {globalOutputTensorTemplate} = getGlobalParams();
     const [poolH, poolW] = pool_size;
     const [inputH, inputW, inputD] = inputShape;
     const [outputH, outputW, outputD] = outputShape;
@@ -283,7 +282,6 @@ const MaxPooling = (arr, pool_size, inputShape, outputShape, strides) => {
 }
 
 const recurrentMatMul = (input, prevHiddenState,  inputWeightShape, recurrentWeightShape, weights, biases) => {
-    const { globalOutputTensorTemplate } = getGlobalParams();
     // The weights were concatenated during initialization as:
     // [input_weights..., recurrent_weights...]
     const inputSize = inputWeightShape[0];

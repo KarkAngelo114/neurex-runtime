@@ -164,7 +164,7 @@ class Runtime {
     async predict(input) {
         setGlobalParams(this.weights, this.biases);
 
-        if (!this.weights || !this.biases || !this.output_layers_templates) {
+        if (!this.weights || !this.biases) {
             throw new Error("Parameters are missing");
         }
 

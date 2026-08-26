@@ -462,7 +462,6 @@
     	};
 
     	const MaxPooling = (arr, pool_size, inputShape, outputShape, strides) => {
-    	    getGlobalParams();
     	    const [poolH, poolW] = pool_size;
     	    const [inputH, inputW, inputD] = inputShape;
     	    const [outputH, outputW, outputD] = outputShape;
@@ -509,7 +508,6 @@
     	};
 
     	const recurrentMatMul = (input, prevHiddenState,  inputWeightShape, recurrentWeightShape, weights, biases) => {
-    	    getGlobalParams();
     	    // The weights were concatenated during initialization as:
     	    // [input_weights..., recurrent_weights...]
     	    const inputSize = inputWeightShape[0];
@@ -1651,7 +1649,6 @@
     	                derivative_activation_function: activation.derivatives[function_name],
     	                units: units,
     	                return_sequence: return_sequence,
-    	                return_state: return_state,
     	                isParametric: true,
     	                useBias: useBias,
     	                feedforward: (input, current_layer, pointer) => rnn.feedforward(input, current_layer, pointer),
@@ -1914,7 +1911,7 @@
     	    async predict(input) {
     	        setGlobalParams(this.weights, this.biases);
 
-    	        if (!this.weights || !this.biases || !this.output_layers_templates) {
+    	        if (!this.weights || !this.biases) {
     	            throw new Error("Parameters are missing");
     	        }
 
