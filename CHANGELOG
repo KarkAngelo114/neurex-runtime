@@ -1,10 +1,16 @@
-# v1.1.0 (In Development)
+# v2.0.0 (In Development)
 ### What's new
-- added support for vanilla recurrent models
-- added support for trans conv
-- added support for simple attention layers
-- added functions used for word processing
+- added support for vanilla recurrent models.
+- added support for trans conv.
+- added support for simple attention layers.
+- added support for multi-head attention layers.
+- added support for normalizatio layers (layer norm).
+- added functions used for word processing.
 - exposed functions use for word processing tasks (e.g: `buildVocab()`, `buildWord2Id()`, and `Encode()`) under the `NeurexRuntime` namespace (via CDNs).
+
+### Breaking changes
+- JSON model metadata has been restructured to match how the main library load models.
+- layer names has been renamed when loading a JSON model (e.g. "connected_layer" is now renamed to "Connected Layer") when attempting to load old JSON models after updating to the latest runtime version.
 
 # v1.0.1 (Latest)
 - repurposed to be browser compatible. Removed retraining capabilites and data preprocessing tools.

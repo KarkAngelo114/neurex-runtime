@@ -1,5 +1,5 @@
 const { getGlobalParams } = require('../../params_init');
-const { unpackQKV, transpose2D } = require('../../utils/utils');
+const { unpackQKVO, transpose2D } = require('../../utils/utils');
 
 /**
   * this runtime version only needs feedforward related functions.
@@ -226,6 +226,23 @@ const dotProduct = (arr1, arr2, inputSize, outputSize) => functions.dotProduct(a
 const scale = (input, scalingValue) => functions.scale(input, scalingValue);
 
 /**
+ * "✅☑️"
+ * @param {Float32Array} input 
+ * @param {number} size 
+ * @param {number} eps
+ * @param {number} pointer 
+ * @returns 
+ */
+const computeLayerNorm = (input, size, eps, pointer) => functions.computelayerNorm(
+    input, 
+    size, 
+    getGlobalParams().globalWeights[pointer], 
+    getGlobalParams().globalBiases[pointer], 
+    eps,
+    pointer
+);
+
+/**
  * 
  * @param {Float32Array} input 
  * @param {Object} layerData 
@@ -237,18 +254,9 @@ const CoreAttention = (input, layerData, pointer) => {
     const weights = getGlobalParams().globalWeights[pointer];
     const biases = getGlobalParams().globalBiases[pointer];
 
-    const {Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias} = unpackQKV(weights, biases, null, null, embedDim);
+    const {Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias} = unpackQKVO(weights, biases, null, null, embedDim);
 
-    const Q = new Float32Array(seqLen * embedDim);
-    const K = new Float32Array(seqLen * embedDim);
-    const V = new Float32Array(seqLen * embedDim);
-
-    for (let t = 0; t < seqLen; t++) {
-        const tokenVec = input.subarray(t * embedDim, (t + 1) * embedDim);
-        Q.set(functions.MatMul(tokenVec, embedDim, embedDim, Q_weights, Q_bias), t * embedDim);
-        K.set(functions.MatMul(tokenVec, embedDim, embedDim, K_weights, K_bias), t * embedDim);
-        V.set(functions.MatMul(tokenVec, embedDim, embedDim, V_weights, V_bias), t * embedDim);
-    }
+    const { Q, K, V } = functions.projectToQKV(input, Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, embedDim, seqLen, pointer);
 
     const transpose_K = transpose2D(K, seqLen, embedDim);
 
@@ -285,6 +293,85 @@ const CoreAttention = (input, layerData, pointer) => {
     return output;
 }
 
+const CoreMultiHeadAttention = (input, layerData, pointer) => {
+
+    const {embedDim, seqLen, numHeads, headDim, dkRoot} = layerData;
+
+    const weights = getGlobalParams().globalWeights[pointer];
+    const biases = getGlobalParams().globalBiases[pointer];
+
+    // 1. Unpack Q, K, V, and O
+    const { Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, O_weights, O_bias } = unpackQKVO(weights, biases, null, null, embedDim, true);
+
+    // 2. Project Input to Q, K, V [seqLen, embedDim]
+    const {Q, K, V} = functions.projectToQKV(input, Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, embedDim, seqLen, pointer);
+
+    const mhaOutput = new Float32Array(seqLen * embedDim);
+    const S_per_head = [];
+
+    // 3. Process Each Head Independently
+    for (let h = 0; h < numHeads; h++) {
+        const headOffset = h * headDim;
+
+        // Extract Head-specific Q, K, V slices [seqLen, headDim]
+        const Q_h = new Float32Array(seqLen * headDim);
+        const K_h = new Float32Array(seqLen * headDim);
+        const V_h = new Float32Array(seqLen * headDim);
+
+        for (let t = 0; t < seqLen; t++) {
+            Q_h.set(Q.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
+            K_h.set(K.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
+            V_h.set(V.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
+        }
+
+        // just like in simple attention, we ran dot product each Q * (K^T)
+        const transpose_K_h = transpose2D(K_h, seqLen, headDim);
+        const scores = new Float32Array(seqLen * seqLen);
+        for (let t = 0; t < seqLen; t++) {
+            const Qrow = Q_h.subarray(t * headDim, (t + 1) * headDim);
+            const rowScores = dotProduct(Qrow, transpose_K_h, headDim, seqLen);
+            scores.set(rowScores, t * seqLen);
+        }
+
+        const scaledVals = scale(scores, dkRoot);
+        const softmaxOutput = new Float32Array(seqLen * seqLen);
+
+        for (let t = 0; t < seqLen; t++) {
+            const row = scaledVals.subarray(t * seqLen, (t + 1) * seqLen);
+            const softmaxRow = softmax(row);
+            softmaxOutput.set(softmaxRow, t * seqLen);
+        }
+        S_per_head.push(softmaxOutput);
+
+        // Multiply Softmax Scores with V_h & Write Back to Concatenated Array
+        for (let t = 0; t < seqLen; t++) {
+            const srow = softmaxOutput.subarray(t * seqLen, (t + 1) * seqLen);
+            const headOutRow = dotProduct(srow, V_h, seqLen, headDim);
+            
+            // Insert back into the target head position in mhaOutput
+            const targetIdx = t * embedDim + headOffset;
+            mhaOutput.set(headOutRow, targetIdx);
+        }
+    }
+
+    // Step 4. Final Linear Projection (W_O) [seqLen, embedDim]
+    let finalOutput = new Float32Array(seqLen * embedDim);
+
+    for (let t = 0; t < seqLen; t++) {
+        const mhaRow = mhaOutput.subarray(t * embedDim, (t + 1) * embedDim);
+        finalOutput.set(functions.MatMul(mhaRow, embedDim, embedDim, O_weights, O_bias), t * embedDim);
+    }
+
+    layerData.cache = {
+        X: input,
+        Q, K, V,
+        mhaOutput,
+        S_perHead: S_per_head
+    };
+
+    return finalOutput;
+};
+
 module.exports = {
     getEmbeddings,
     MatMul,
@@ -300,6 +387,8 @@ module.exports = {
     recurrentMatMul,
     transConv,
     CoreAttention,
+    computeLayerNorm,
+    CoreMultiHeadAttention,
     derivatives: {
         relu: drelu,
         sigmoid: dsigmoid,

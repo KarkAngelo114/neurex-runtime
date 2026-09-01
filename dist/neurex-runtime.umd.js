@@ -112,87 +112,6 @@
     	};
 
     	/**
-    	 * @function unpackQKV allows you to unpack parameters of weights and biases of Q, K and V as well as the weights and biases zeroed accumulator
-    	 * @param {Float32Array} weights QKV weights concatenated to one contagious array. (Nullable)
-    	 * @param {Float32Array} biases QKV biases concatenated to one contagious array. (Nullable)
-    	 * @param {Float32Array} weightGrads QKV weightsGrads concatenated to one contagious array. (Nullable)
-    	 * @param {Float32Array} biasesGrads QKV biasesGrads concatenated to one contagious array. (Nullable)
-    	 * @param {Number} embeddingDim embedding dimension value
-    	 * @returns {{ 
-    	 *   Q_weights: Float32Array, 
-    	 *   K_weights: Float32Array, 
-    	 *   V_weights: Float32Array, 
-    	 *   Q_bias: Floa32Array, 
-    	 *   K_bias: Float32Array, 
-    	 *   V_bias: Float32Array,
-    	 *   Q_weightGrads: Float32Array,
-    	 *   K_weightGrads: Float32Array,
-    	 *   V_weightGrads: Float32Array,
-    	 *   Q_biasGrads: Float32Array,
-    	 *   K_biasGrads: Float32Array,
-    	 *   V_biasGrads: Float32Array,
-    	 * }}
-    	 *
-    	 *
-    	 *
-    	 *
-    	 */
-    	const unpackQKV = (weights, biases, weightGrads, biasGrads, embeddingDim) => {
-    	    const matrixSize = embeddingDim * embeddingDim;
-    	    let Qw; // Q_weights
-    	    let Kw; // K_weights
-    	    let Vw; // V_weights
-    	    let Qb; // Q_bias
-    	    let Kb; // K_bias
-    	    let Vb; // V_bias
-    	    let QwG; // Q_weightGrads
-    	    let KwG; // K_weightGrads
-    	    let VwG; // V_weightGrads
-    	    let QbG; // Q_biasGrads
-    	    let KbG; // K_biasGrads
-    	    let VbG; // V_biasGrads
-
-    	    if (weights) {
-    	        Qw = weights.subarray(0, matrixSize);
-    	        Kw = weights.subarray(matrixSize, matrixSize * 2);
-    	        Vw = weights.subarray(matrixSize * 2, matrixSize * 3);
-    	    }
-
-    	    if (biases) {
-    	        Qb = biases.subarray(0, embeddingDim);
-    	        Kb = biases.subarray(embeddingDim, embeddingDim * 2);
-    	        Vb = biases.subarray(embeddingDim * 2, embeddingDim * 3);
-    	    }
-
-    	    if (weightGrads) {
-    	        QwG = weightGrads.subarray(0, matrixSize);
-    	        KwG = weightGrads.subarray(matrixSize, matrixSize * 2);
-    	        VwG = weightGrads.subarray(matrixSize * 2, matrixSize * 3);
-    	    }
-
-    	    if (biasGrads) {
-    	        QbG = biasGrads.subarray(0, embeddingDim);
-    	        KbG = biasGrads.subarray(embeddingDim, embeddingDim * 2);
-    	        VbG = biasGrads.subarray(embeddingDim * 2, embeddingDim * 3);
-    	    }
-
-    	    return { 
-    	        Q_weights: Qw, 
-    	        K_weights: Kw, 
-    	        V_weights: Vw, 
-    	        Q_bias: Qb, 
-    	        K_bias: Kb, 
-    	        V_bias: Vb,
-    	        Q_weightGrads: QwG,
-    	        K_weightGrads: KwG,
-    	        V_weightGrads: VwG,
-    	        Q_biasGrads: QbG,
-    	        K_biasGrads: KbG,
-    	        V_biasGrads: VbG
-    	    };
-    	};
-
-    	/**
     	 * Transposes a flattened 1D Float32Array representing a 2D matrix [rows x cols]
     	 * @param {Float32Array} matrix - Flattened matrix
     	 * @param {Number} rows - Number of rows
@@ -209,11 +128,120 @@
     	    return output;
     	}
 
+    	/**
+    	 * @function unpackQKVO allows you to unpack parameters of weights and biases of Q, K and V as well as the weights and biases zeroed accumulator. Optionally, you can get the Output projection parameters by passing `true` on the last argument if the allocated buffers is able to reach the fourth memory block.
+    	 * @param {Float32Array} weights QKVO weights concatenated to one contagious array. (Nullable)
+    	 * @param {Float32Array} biases QKVO biases concatenated to one contagious array. (Nullable)
+    	 * @param {Float32Array} weightGrads QKVO weightsGrads concatenated to one contagious array. (Nullable)
+    	 * @param {Float32Array} biasesGrads QKVO biasesGrads concatenated to one contagious array. (Nullable)
+    	 * @param {number} embeddingDim embedding dimension value
+    	 * @param {boolean} includeOutputProjectionParameters use to get the output projection parameters if needed. Default is `false`.
+    	 * @returns {{ 
+    	 *   Q_weights: Float32Array, 
+    	 *   K_weights: Float32Array, 
+    	 *   V_weights: Float32Array,
+    	 *   O_weights: Float32Array,
+    	 *   Q_bias: Floa32Array, 
+    	 *   K_bias: Float32Array, 
+    	 *   V_bias: Float32Array,
+    	 *   O_bias: Float32Array,
+    	 *   Q_weightGrads: Float32Array,
+    	 *   K_weightGrads: Float32Array,
+    	 *   V_weightGrads: Float32Array,
+    	 *   O_weightGrads: Float32Array,
+    	 *   Q_biasGrads: Float32Array,
+    	 *   K_biasGrads: Float32Array,
+    	 *   V_biasGrads: Float32Array,
+    	 *   O_biasGrads: Float32Array,
+    	 * }}
+    	 *
+    	 *
+    	 *
+    	 *
+    	 */
+    	const unpackQKVO = (weights, biases, weightGrads, biasGrads, embeddingDim, includeOutputProjectionParameters = false) => {
+    	    const matrixSize = embeddingDim * embeddingDim;
+    	    let Qw; // Q_weights
+    	    let Kw; // K_weights
+    	    let Vw; // V_weights
+    	    let Ow; // O_weights
+
+    	    let Qb; // Q_bias
+    	    let Kb; // K_bias
+    	    let Vb; // V_bias
+    	    let Ob; // O_bias
+
+    	    let QwG; // Q_weightGrads
+    	    let KwG; // K_weightGrads
+    	    let VwG; // V_weightGrads
+    	    let OwG; // O_weightGrad
+
+    	    let QbG; // Q_biasGrads
+    	    let KbG; // K_biasGrads
+    	    let VbG; // V_biasGrads
+    	    let ObG; // O_weightGrad
+
+    	    if (weights) {
+    	        Qw = weights.subarray(0, matrixSize);
+    	        Kw = weights.subarray(matrixSize, matrixSize * 2);
+    	        Vw = weights.subarray(matrixSize * 2, matrixSize * 3);
+    	        if (includeOutputProjectionParameters) {
+    	            Ow = weights.subarray(matrixSize * 3, matrixSize * 4);
+    	        }
+    	    }
+
+    	    if (biases) {
+    	        Qb = biases.subarray(0, embeddingDim);
+    	        Kb = biases.subarray(embeddingDim, embeddingDim * 2);
+    	        Vb = biases.subarray(embeddingDim * 2, embeddingDim * 3);
+    	        if (includeOutputProjectionParameters) {
+    	            Ob = biases.subarray(embeddingDim * 3, embeddingDim * 4);
+    	        }
+    	    }
+
+    	    if (weightGrads) {
+    	        QwG = weightGrads.subarray(0, matrixSize);
+    	        KwG = weightGrads.subarray(matrixSize, matrixSize * 2);
+    	        VwG = weightGrads.subarray(matrixSize * 2, matrixSize * 3);
+    	        if (includeOutputProjectionParameters) {
+    	            OwG = weightGrads.subarray(matrixSize * 3, matrixSize * 4);
+    	        }
+    	    }
+
+    	    if (biasGrads) {
+    	        QbG = biasGrads.subarray(0, embeddingDim);
+    	        KbG = biasGrads.subarray(embeddingDim, embeddingDim * 2);
+    	        VbG = biasGrads.subarray(embeddingDim * 2, embeddingDim * 3);
+    	        if (includeOutputProjectionParameters) {
+    	            ObG = biasGrads.subarray(embeddingDim * 3, embeddingDim * 4);
+    	        }
+    	    }
+
+    	    return { 
+    	        Q_weights: Qw, 
+    	        K_weights: Kw, 
+    	        V_weights: Vw,
+    	        O_weights: Ow,
+    	        Q_bias: Qb, 
+    	        K_bias: Kb, 
+    	        V_bias: Vb,
+    	        O_bias: Ob,
+    	        Q_weightGrads: QwG,
+    	        K_weightGrads: KwG,
+    	        V_weightGrads: VwG,
+    	        O_weightGrads: OwG,
+    	        Q_biasGrads: QbG,
+    	        K_biasGrads: KbG,
+    	        V_biasGrads: VbG,
+    	        O_biasGrads: ObG
+    	    };
+    	};
+
     	utils = {
     	    calculateTensorShape,
     	    getPaddingSizes,
     	    concatenateFloat32Array,
-    	    unpackQKV,
+    	    unpackQKVO,
     	    transpose2D
     	};
     	return utils;
@@ -652,6 +680,62 @@
     	    return output;
     	};
 
+    	const computelayerNorm = (input, size, gamma, beta, eps) => {
+    	    let mean = 0;
+
+    	    for (let i = 0; i < size; i++) {
+    	        mean += input[i];
+    	    }
+    	    mean /= size;
+
+    	    let variance = 0;
+    	    for (let i = 0; i < size; i++) {
+    	        variance += (input[i] - mean) ** 2;
+    	    }
+
+    	    variance /= size;
+
+    	    const std = Math.sqrt(variance + eps);
+    	    const outputs = new Float32Array(size);
+
+    	    for (let i = 0; i < size; i++) {
+    	        const xHat = (input[i] - mean) / std;
+    	        outputs[i] = gamma[i] * xHat + beta[i];
+    	    }
+
+    	    return outputs;
+    	};
+
+    	const projectToQKV = (
+    	    input, 
+    	    Q_weights, 
+    	    Q_bias,
+    	    K_weights, 
+    	    K_bias,
+    	    V_weights,
+    	    V_bias,
+    	    embeddingDim,
+    	    sequenceLen
+    	) => {
+    	    const Q = new Float32Array(sequenceLen * embeddingDim);
+    	    const K = new Float32Array(sequenceLen * embeddingDim);
+    	    const V = new Float32Array(sequenceLen * embeddingDim);
+
+    	    for (let t = 0; t < sequenceLen; t++) {
+    	        const tokenVec = input.subarray(t * embeddingDim, (t + 1) * embeddingDim);
+    	        Q.set(MatMul(tokenVec, embeddingDim, embeddingDim, Q_weights, Q_bias), t * embeddingDim);
+    	        K.set(MatMul(tokenVec, embeddingDim, embeddingDim, K_weights, K_bias), t * embeddingDim);
+    	        V.set(MatMul(tokenVec, embeddingDim, embeddingDim, V_weights, V_bias), t * embeddingDim);
+    	    }
+
+    	    return {
+    	        Q: Q,
+    	        K: K,
+    	        V: V
+    	    }
+
+
+    	};
 
     	float32Ops = {
     	    Relu,
@@ -674,7 +758,9 @@
     	    recurrentMatMul,
     	    transConv,
     	    scale,
-    	    dotProduct
+    	    dotProduct,
+    	    computelayerNorm,
+    	    projectToQKV
     	};
     	return float32Ops;
     }
@@ -686,7 +772,7 @@
     	if (hasRequiredEntry) return entry;
     	hasRequiredEntry = 1;
     	const { getGlobalParams } = requireGlobals();
-    	const { unpackQKV, transpose2D } = requireUtils();
+    	const { unpackQKVO, transpose2D } = requireUtils();
 
     	/**
     	  * this runtime version only needs feedforward related functions.
@@ -913,6 +999,23 @@
     	const scale = (input, scalingValue) => functions.scale(input, scalingValue);
 
     	/**
+    	 * "✅☑️"
+    	 * @param {Float32Array} input 
+    	 * @param {number} size 
+    	 * @param {number} eps
+    	 * @param {number} pointer 
+    	 * @returns 
+    	 */
+    	const computeLayerNorm = (input, size, eps, pointer) => functions.computelayerNorm(
+    	    input, 
+    	    size, 
+    	    getGlobalParams().globalWeights[pointer], 
+    	    getGlobalParams().globalBiases[pointer], 
+    	    eps,
+    	    pointer
+    	);
+
+    	/**
     	 * 
     	 * @param {Float32Array} input 
     	 * @param {Object} layerData 
@@ -924,18 +1027,9 @@
     	    const weights = getGlobalParams().globalWeights[pointer];
     	    const biases = getGlobalParams().globalBiases[pointer];
 
-    	    const {Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias} = unpackQKV(weights, biases, null, null, embedDim);
+    	    const {Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias} = unpackQKVO(weights, biases, null, null, embedDim);
 
-    	    const Q = new Float32Array(seqLen * embedDim);
-    	    const K = new Float32Array(seqLen * embedDim);
-    	    const V = new Float32Array(seqLen * embedDim);
-
-    	    for (let t = 0; t < seqLen; t++) {
-    	        const tokenVec = input.subarray(t * embedDim, (t + 1) * embedDim);
-    	        Q.set(functions.MatMul(tokenVec, embedDim, embedDim, Q_weights, Q_bias), t * embedDim);
-    	        K.set(functions.MatMul(tokenVec, embedDim, embedDim, K_weights, K_bias), t * embedDim);
-    	        V.set(functions.MatMul(tokenVec, embedDim, embedDim, V_weights, V_bias), t * embedDim);
-    	    }
+    	    const { Q, K, V } = functions.projectToQKV(input, Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, embedDim, seqLen, pointer);
 
     	    const transpose_K = transpose2D(K, seqLen, embedDim);
 
@@ -972,6 +1066,85 @@
     	    return output;
     	};
 
+    	const CoreMultiHeadAttention = (input, layerData, pointer) => {
+
+    	    const {embedDim, seqLen, numHeads, headDim, dkRoot} = layerData;
+
+    	    const weights = getGlobalParams().globalWeights[pointer];
+    	    const biases = getGlobalParams().globalBiases[pointer];
+
+    	    // 1. Unpack Q, K, V, and O
+    	    const { Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, O_weights, O_bias } = unpackQKVO(weights, biases, null, null, embedDim, true);
+
+    	    // 2. Project Input to Q, K, V [seqLen, embedDim]
+    	    const {Q, K, V} = functions.projectToQKV(input, Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, embedDim, seqLen, pointer);
+
+    	    const mhaOutput = new Float32Array(seqLen * embedDim);
+    	    const S_per_head = [];
+
+    	    // 3. Process Each Head Independently
+    	    for (let h = 0; h < numHeads; h++) {
+    	        const headOffset = h * headDim;
+
+    	        // Extract Head-specific Q, K, V slices [seqLen, headDim]
+    	        const Q_h = new Float32Array(seqLen * headDim);
+    	        const K_h = new Float32Array(seqLen * headDim);
+    	        const V_h = new Float32Array(seqLen * headDim);
+
+    	        for (let t = 0; t < seqLen; t++) {
+    	            Q_h.set(Q.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
+    	            K_h.set(K.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
+    	            V_h.set(V.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
+    	        }
+
+    	        // just like in simple attention, we ran dot product each Q * (K^T)
+    	        const transpose_K_h = transpose2D(K_h, seqLen, headDim);
+    	        const scores = new Float32Array(seqLen * seqLen);
+    	        for (let t = 0; t < seqLen; t++) {
+    	            const Qrow = Q_h.subarray(t * headDim, (t + 1) * headDim);
+    	            const rowScores = dotProduct(Qrow, transpose_K_h, headDim, seqLen);
+    	            scores.set(rowScores, t * seqLen);
+    	        }
+
+    	        const scaledVals = scale(scores, dkRoot);
+    	        const softmaxOutput = new Float32Array(seqLen * seqLen);
+
+    	        for (let t = 0; t < seqLen; t++) {
+    	            const row = scaledVals.subarray(t * seqLen, (t + 1) * seqLen);
+    	            const softmaxRow = softmax(row);
+    	            softmaxOutput.set(softmaxRow, t * seqLen);
+    	        }
+    	        S_per_head.push(softmaxOutput);
+
+    	        // Multiply Softmax Scores with V_h & Write Back to Concatenated Array
+    	        for (let t = 0; t < seqLen; t++) {
+    	            const srow = softmaxOutput.subarray(t * seqLen, (t + 1) * seqLen);
+    	            const headOutRow = dotProduct(srow, V_h, seqLen, headDim);
+    	            
+    	            // Insert back into the target head position in mhaOutput
+    	            const targetIdx = t * embedDim + headOffset;
+    	            mhaOutput.set(headOutRow, targetIdx);
+    	        }
+    	    }
+
+    	    // Step 4. Final Linear Projection (W_O) [seqLen, embedDim]
+    	    let finalOutput = new Float32Array(seqLen * embedDim);
+
+    	    for (let t = 0; t < seqLen; t++) {
+    	        const mhaRow = mhaOutput.subarray(t * embedDim, (t + 1) * embedDim);
+    	        finalOutput.set(functions.MatMul(mhaRow, embedDim, embedDim, O_weights, O_bias), t * embedDim);
+    	    }
+
+    	    layerData.cache = {
+    	        X: input,
+    	        Q, K, V,
+    	        mhaOutput,
+    	        S_perHead: S_per_head
+    	    };
+
+    	    return finalOutput;
+    	};
+
     	entry = {
     	    getEmbeddings,
     	    MatMul,
@@ -987,6 +1160,8 @@
     	    recurrentMatMul,
     	    transConv,
     	    CoreAttention,
+    	    computeLayerNorm,
+    	    CoreMultiHeadAttention,
     	    derivatives: {
     	        relu: drelu,
     	        sigmoid: dsigmoid,
@@ -1412,6 +1587,66 @@
     	return simpleAttention;
     }
 
+    var MultiHeadAttention;
+    var hasRequiredMultiHeadAttention;
+
+    function requireMultiHeadAttention () {
+    	if (hasRequiredMultiHeadAttention) return MultiHeadAttention;
+    	hasRequiredMultiHeadAttention = 1;
+    	const { CoreMultiHeadAttention } = requireEntry();
+
+
+    	/**
+    	 * The feedforward logic of this layer
+    	 * @param {Float32Array} input input features 
+    	 * @param {Object} current_layer current layer object coonfiguration
+    	 * @param {Number} pointer a pointer to be used for getting the corresponding weights and biases
+    	 * @param {Number} outputTemplatePointer a pointer to be used for getting the corresponding output tensor template
+    	 * @returns {{ outputs: Float32Array, z_values: Float32Array, incrementor_value: Number }}
+    	 */
+    	const feedforward = (input, current_layer, pointer) => {
+    	    const output = CoreMultiHeadAttention(input, current_layer, pointer);
+
+    	    if (output.some(v => Number.isNaN(v))) throw new Error("[ERROR]---- output array has NaNs (Multi-Head Attention during feed forward)");
+
+    	    return {
+    	        outputs: output,
+    	        z_values: output,
+    	        incrementor_value: 1
+    	    };
+    	};
+
+    	MultiHeadAttention = {
+    	    feedforward,
+    	};
+    	return MultiHeadAttention;
+    }
+
+    var layerNorm;
+    var hasRequiredLayerNorm;
+
+    function requireLayerNorm () {
+    	if (hasRequiredLayerNorm) return layerNorm;
+    	hasRequiredLayerNorm = 1;
+    	const { computeLayerNorm } = requireEntry();
+
+
+    	const feedforward = (input, current_layer, pointer) => {
+    	    const eps = current_layer.eps || 1e-5;
+    	    const D = input.length;
+
+    	    const outputs = computeLayerNorm(input, D, eps, pointer);
+
+    	    return { outputs, z_values: outputs, incrementor_value: 1 };
+    	};
+
+
+    	layerNorm = {
+    	    feedforward
+    	};
+    	return layerNorm;
+    }
+
     /**
      * Neurex follows a Plugin-style architecture where in modifications on the core engine (the core file) are minimal and the logic are exposed by these methods of the Layers class.
      * This allows the library to be extensible, flexible, and clean separation of concern without touching the core engine
@@ -1440,6 +1675,8 @@
     	const transConv = requireTransConv();
     	const reshaper = requireReshape();
     	const simple_attention = requireSimpleAttention();
+    	const mha = requireMultiHeadAttention();
+    	const normModule = requireLayerNorm();
 
 
     	class Layers {
@@ -1734,6 +1971,55 @@
     	            feedforward: (input, current_layer, pointer) => simple_attention.feedforward(input, current_layer, pointer),
     	        };
     	    }
+
+    	    /**
+    	     * @method `multiHeadAttention` is the advance and improved variant of the existing `simpleAttention`. It splits Q, K, and V into different parts called `heads`
+    	     * @param {number} numHeads Total number of attention heads. Default is `8.`
+    	     * @param {boolean} useBias when set to `false`, the layer will not use bias and will skip bias initialization. Default value is `true`. 
+    	     * @returns {object} multiHeadAttention config
+    	     */
+    	    multiHeadAttention(numHeads = 8, useBias = true) {
+    	        try {
+    	            if (numHeads <= 0 || !numHeads) {
+    	                throw new Error("Num heads cannot be 0, null, or a negative number")
+    	            }
+    	            
+    	            let function_name = "softmax";// same for the simpleAttention, default is softmax
+
+    	            return {
+    	                layer_name: "Multi Head Attention",
+    	                useBias: useBias,
+    	                activation_function: activation[function_name], 
+    	                derivative_activation_function: activation.derivatives[function_name],
+    	                isParametric: true,
+    	                useBias: useBias,
+    	                numHeads: numHeads,
+    	                shapeType: "sequential",
+    	                feedforward: (input, current_layer, pointer) => mha.feedforward(input, current_layer, pointer),
+    	            }
+
+    	        }
+    	        catch (error) {
+    	            console.error(error);
+    	            process.exit(1);
+    	        }
+    	    }
+
+    	    /**
+    	    * @method layerNorm normalizes the activations of the previous layer for each individual sample independently.
+    	    * @param {Number} eps Small epsilon constant to prevent division by zero. Default is 1e-5.
+    	    * @returns {Object} LayerNorm configuration object
+    	    */
+    	    layerNorm(epsilon = 1e-5) {
+    	        return {
+    	            layer_name: "Layer Normalization",
+    	            eps: epsilon,
+    	            shapeType: "flat",
+    	            useBias: true, // true by default
+    	            isParametric: true,
+    	            feedforward: (input, current_layer, pointer) => normModule.feedforward(input, current_layer, pointer),
+    	        }
+    	    }
     	}
 
     	layers = Layers;
@@ -1875,8 +2161,25 @@
     	                    newLayer.embedDim = layerData.embeddingDim;
     	                    newLayer.seqLen = layerData.maxSequenceLength;
     	                }
+    	                else if (layerData.layer_name === "Multi Head Attention") {
+    	                    newLayer = layerBuilder.multiHeadAttention(layerData.numHeads, layerData.useBias);
+    	                    newLayer.weightShape = layerData.weightShape;
+    	                    newLayer.inputShape = layerData.inputShape;
+    	                    newLayer.outputShape = layerData.outputShape;
+    	                    newLayer.dkRoot = layerData.dkRoot;
+    	                    newLayer.embedDim = layerData.embeddingDim;
+    	                    newLayer.seqLen = layerData.maxSequenceLength;
+    	                    newLayer.numHeads = layerData.numHeads;
+    	                    newLayer.headDim = layerData.headDim;
+    	                }
+    	                else if (layerData.layer_name === "Layer Normalization") {
+    	                    newLayer = layerBuilder.layerNorm(layerData.eps);
+    	                    newLayer.inputShape = layerData.inputShape;
+    	                    newLayer.outputShape = layerData.outputShape;
+    	                    newLayer.weightShape = layerData.weightShape;
+    	                }
     	                else {
-    	                    throw new Error(`[ERROR] Unknown layer type '${layerData.layer_name}' found in model.`);
+    	                    throw new Error(`[ERROR] Unknown layer type '${layerData.layer_name}' found in model. If this converted model is trained on new version of Neurex, it is recommended to update this runtime version. Check the Neurex update on https://github.com/KarkAngelo114/Neurex/blob/main/CHANGELOG.md for more info.`);
     	                }
     	                
     	                return newLayer;

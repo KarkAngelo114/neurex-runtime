@@ -20,6 +20,8 @@ const rnn = require('./layer_functions/recurrentCell');
 const transConv = require('./layer_functions/transConv');
 const reshaper = require('./layer_functions/reshape');
 const simple_attention = require('./layer_functions/simpleAttention');
+const mha = require("./layer_functions/MultiHeadAttention");
+const normModule = require('./layer_functions/layerNorm');
 
 
 class Layers {
@@ -313,6 +315,55 @@ class Layers {
             useBias: useBias,
             feedforward: (input, current_layer, pointer) => simple_attention.feedforward(input, current_layer, pointer),
         };
+    }
+
+    /**
+     * @method `multiHeadAttention` is the advance and improved variant of the existing `simpleAttention`. It splits Q, K, and V into different parts called `heads`
+     * @param {number} numHeads Total number of attention heads. Default is `8.`
+     * @param {boolean} useBias when set to `false`, the layer will not use bias and will skip bias initialization. Default value is `true`. 
+     * @returns {object} multiHeadAttention config
+     */
+    multiHeadAttention(numHeads = 8, useBias = true) {
+        try {
+            if (numHeads <= 0 || !numHeads) {
+                throw new Error("Num heads cannot be 0, null, or a negative number")
+            }
+            
+            let function_name = "softmax";// same for the simpleAttention, default is softmax
+
+            return {
+                layer_name: "Multi Head Attention",
+                useBias: useBias,
+                activation_function: activation[function_name], 
+                derivative_activation_function: activation.derivatives[function_name],
+                isParametric: true,
+                useBias: useBias,
+                numHeads: numHeads,
+                shapeType: "sequential",
+                feedforward: (input, current_layer, pointer) => mha.feedforward(input, current_layer, pointer),
+            }
+
+        }
+        catch (error) {
+            console.error(error);
+            process.exit(1);
+        }
+    }
+
+    /**
+    * @method layerNorm normalizes the activations of the previous layer for each individual sample independently.
+    * @param {Number} eps Small epsilon constant to prevent division by zero. Default is 1e-5.
+    * @returns {Object} LayerNorm configuration object
+    */
+    layerNorm(epsilon = 1e-5) {
+        return {
+            layer_name: "Layer Normalization",
+            eps: epsilon,
+            shapeType: "flat",
+            useBias: true, // true by default
+            isParametric: true,
+            feedforward: (input, current_layer, pointer) => normModule.feedforward(input, current_layer, pointer),
+        }
     }
 }
 

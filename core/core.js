@@ -128,8 +128,25 @@ class Runtime {
                     newLayer.embedDim = layerData.embeddingDim;
                     newLayer.seqLen = layerData.maxSequenceLength;
                 }
+                else if (layerData.layer_name === "Multi Head Attention") {
+                    newLayer = layerBuilder.multiHeadAttention(layerData.numHeads, layerData.useBias);
+                    newLayer.weightShape = layerData.weightShape;
+                    newLayer.inputShape = layerData.inputShape;
+                    newLayer.outputShape = layerData.outputShape;
+                    newLayer.dkRoot = layerData.dkRoot;
+                    newLayer.embedDim = layerData.embeddingDim;
+                    newLayer.seqLen = layerData.maxSequenceLength;
+                    newLayer.numHeads = layerData.numHeads;
+                    newLayer.headDim = layerData.headDim;
+                }
+                else if (layerData.layer_name === "Layer Normalization") {
+                    newLayer = layerBuilder.layerNorm(layerData.eps);
+                    newLayer.inputShape = layerData.inputShape;
+                    newLayer.outputShape = layerData.outputShape;
+                    newLayer.weightShape = layerData.weightShape;
+                }
                 else {
-                    throw new Error(`[ERROR] Unknown layer type '${layerData.layer_name}' found in model.`);
+                    throw new Error(`[ERROR] Unknown layer type '${layerData.layer_name}' found in model. If this converted model is trained on new version of Neurex, it is recommended to update this runtime version. Check the Neurex update on https://github.com/KarkAngelo114/Neurex/blob/main/CHANGELOG.md for more info.`);
                 }
                 
                 return newLayer;

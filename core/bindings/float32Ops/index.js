@@ -431,6 +431,63 @@ const dotProduct = (arr1, arr2, inputSize, outputSize) => {
     return output;
 }
 
+const computelayerNorm = (input, size, gamma, beta, eps) => {
+    let mean = 0;
+
+    for (let i = 0; i < size; i++) {
+        mean += input[i];
+    };
+
+    mean /= size;
+
+    let variance = 0;
+    for (let i = 0; i < size; i++) {
+        variance += (input[i] - mean) ** 2;
+    }
+
+    variance /= size;
+
+    const std = Math.sqrt(variance + eps);
+    const outputs = new Float32Array(size);
+
+    for (let i = 0; i < size; i++) {
+        const xHat = (input[i] - mean) / std;
+        outputs[i] = gamma[i] * xHat + beta[i];
+    }
+
+    return outputs;
+}
+
+const projectToQKV = (
+    input, 
+    Q_weights, 
+    Q_bias,
+    K_weights, 
+    K_bias,
+    V_weights,
+    V_bias,
+    embeddingDim,
+    sequenceLen
+) => {
+    const Q = new Float32Array(sequenceLen * embeddingDim);
+    const K = new Float32Array(sequenceLen * embeddingDim);
+    const V = new Float32Array(sequenceLen * embeddingDim);
+
+    for (let t = 0; t < sequenceLen; t++) {
+        const tokenVec = input.subarray(t * embeddingDim, (t + 1) * embeddingDim);
+        Q.set(MatMul(tokenVec, embeddingDim, embeddingDim, Q_weights, Q_bias), t * embeddingDim);
+        K.set(MatMul(tokenVec, embeddingDim, embeddingDim, K_weights, K_bias), t * embeddingDim);
+        V.set(MatMul(tokenVec, embeddingDim, embeddingDim, V_weights, V_bias), t * embeddingDim);
+    }
+
+    return {
+        Q: Q,
+        K: K,
+        V: V
+    }
+
+
+}
 
 module.exports = {
     Relu,
@@ -453,5 +510,7 @@ module.exports = {
     recurrentMatMul,
     transConv,
     scale,
-    dotProduct
+    dotProduct,
+    computelayerNorm,
+    projectToQKV
 }
