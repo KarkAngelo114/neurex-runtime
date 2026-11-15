@@ -1,15 +1,11 @@
-
-
-const feedforward = (input) => {
+const feedforward = (data) => {
     return {
-        outputs: input,
-        z_values: input,
-        incrementor_value:0
+        outputs: data.input,
+        z_values: data.input,
     }
 }
 
 
-
 module.exports = {
-    feedforward
+    feedforward,
 }

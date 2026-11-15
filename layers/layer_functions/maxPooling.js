@@ -1,29 +1,27 @@
 const { MaxPool } = require("../../core/bindings");
+const errFlags = require('../../err_flags');
 
-/**
- * The feedforward logic of this layer
- * @param {Float32Array} input input features 
- * @param {Object} current_layer current layer object coonfiguration
- * @param {Number} pointer a pointer to be used for getting the corresponding weights and biases
- * @param {Number} outputTemplatePointer a pointer to be used for getting the corresponding output tensor template
- * @returns {{ outputs: Float32Array, z_values: Float32Array, incrementor_value: Number }}
- */
-const feedforward = (input, current_layer, pointer) => {
-    const [inputh, inputw, inputd] = current_layer.inputShape;
-    const [outputh, outputw, outputd] = current_layer.outputShape;
-    const [poolHeight, poolWidth] = current_layer.poolSize;
-    const strides = current_layer.strides;
-                
-    let {output, maxIndices} = MaxPool(input, [poolHeight, poolWidth], [inputh, inputw, inputd], [outputh, outputw, outputd], strides);
 
-    current_layer.maxIndices = maxIndices;
+const feedforward = (data) => {
+    const layerData = data.layerData;
+    const input = data.input;
+    
+    const inputShape= layerData.inputShape;
+    const outputShape = layerData.outputShape;
+    const poolsize= layerData.poolSize;
+    const strides = layerData.strides;
+    let {output, maxIndices} = MaxPool(input, poolsize, inputShape, outputShape, strides);
 
-    if (output.some(v => Number.isNaN(v))) throw new Error("Error - output array has NaNs");
+    layerData.maxIndices = maxIndices;
+
+    if (output.some(v => Number.isNaN(v))) {
+        console.error("NaN detected after pooling operation in maxpooling during feedforward");
+        throw new Error(errFlags.NAN_ERR);
+    }
 
     return {
         outputs: output,
         z_values: output,
-        incrementor_value:0
     }
 }
 

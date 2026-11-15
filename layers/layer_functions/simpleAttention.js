@@ -1,23 +1,31 @@
-const { CoreAttention } = require('../../core/bindings');
+const { CoreSimpleAttention } = require('../../core/bindings');
 
-/**
- * The feedforward logic of this layer
- * @param {Float32Array} input input features 
- * @param {Object} current_layer current layer object coonfiguration
- * @param {Number} pointer a pointer to be used for getting the corresponding weights and biases
- * @returns {{ outputs: Float32Array, z_values: Float32Array, incrementor_value: Number }}
- */
-const feedforward = (input, current_layer, pointer) => {
-    const output = CoreAttention(input, current_layer, pointer);
+const feedforward = (data) => {
+    const layerData = data.layerData;
+    const input = data.input;
+    const weights = layerData.weights;
+    const biases = layerData.biases;
+
+    const { embedDim, dkRoot, seqLen, useCausalMasking } = layerData;
+
+    const {X, Q, K, V, S, output} = CoreSimpleAttention(input, weights, biases, embedDim, seqLen, dkRoot, useCausalMasking);
+
+    layerData.cache = {
+        X: X,
+        Q: Q, 
+        K: K, 
+        V: V,
+        S: S
+    };
 
     if (output.some(v => Number.isNaN(v))) throw new Error("[ERROR]---- output array has NaNs (Simple Attention during feed forward)");
 
     return {
         outputs: output,
         z_values: output,
-        incrementor_value: 1
     };
 }
+
 
 module.exports = {
     feedforward,

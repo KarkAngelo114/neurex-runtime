@@ -4,30 +4,19 @@
   */
 
 // import necessary modules
-const Layers = require('../layers');
-const { setGlobalParams } = require('../params_init/globals.js');
+const { parseModel } = require('./parser.js');
 
 class Runtime {
     constructor () {
-        this.weights = [];
-        this.biases = [];
         this.num_layers = 0;
         this.input_size = 1;
         this.input_shape = [1, 1, 1];
         this.output_shape = [];
         this.currentShape = null;
         this.currentSize = null;
-        this.accuracy = '';
-        this.loss_function = '';
         this.output_size = 0;
-        this.task = null;
-        this.epoch_count = 0;
-        this.batch_size = 0;
-        this.depth = 0;
-        this.filters = 1;
         this.layers = []; // layers (except input type layers) and their details will store here
 
-        this.parametric_layers = [];
         this.miscellaneous = null;
     }
 
@@ -35,7 +24,8 @@ class Runtime {
      * 
      * @param {String} model - path to your model
      */
-    async loadSavedModel(modelData) {
+    async loadSavedModel(modelData, options) {
+        const showLog = options.showLog || true;
         try {
             if (!modelData) {
                 throw new Error('[ERROR]------- No JSON model provided.');
@@ -46,9 +36,11 @@ class Runtime {
                 return;
             }
 
+            const weights = modelData.weights.map(w => new Float32Array(w));
+            const biases = modelData.biases.map(b => new Float32Array(b));
+
             // Assign properties
             this.miscellaneous = modelData.miscellaneous;
-            this.task = modelData.task;
             this.loss_function = modelData.loss_function;
             this.epoch_count = modelData.epoch;
             this.batch_size = modelData.batch_size;
@@ -57,109 +49,30 @@ class Runtime {
             this.input_size = modelData.input_size;
             this.output_size = modelData.output_size;
             this.num_layers = modelData.num_layers;
-            this.weights = modelData.weights.map(w => new Float32Array(w));
-            this.biases = modelData.biases.map(b => new Float32Array(b));
             this.input_shape = modelData.input_shape;
-            const layerBuilder = new Layers();
-            this.layers = modelData.layers.map(layerData => {
-                
-                if (layerData.isParametric) {
-                    this.parametric_layers.push(layerData.layer_name);
-                }
 
-                let newLayer;
-                if (layerData.layer_name === "Connected Layer") {
-                    newLayer = layerBuilder.connectedLayer(layerData.layer_size, layerData.activation_function_name);
-                    newLayer.weightShape = layerData.weightShape;
-                    newLayer.inputShape = layerData.inputShape;
-                    newLayer.outputShape = layerData.outputShape;
-                }
-                else if (layerData.layer_name === "Convolutional Layer") {
-                    newLayer = layerBuilder.convolutionalLayer(layerData.filters, layerData.strides, layerData.kernel_size, layerData.activation_function_name, layerData.padding);
-                    newLayer.weightShape = layerData.weightShape;
-                    newLayer.inputShape = layerData.inputShape;
-                    newLayer.outputShape = layerData.outputShape;
-                } else if (layerData.layer_name === "Max Pooling") {
-                    newLayer = layerBuilder.maxPooling(layerData.poolSize, layerData.strides, layerData.padding);
-                    newLayer.inputShape = layerData.inputShape;
-                    newLayer.outputShape = layerData.outputShape;
-                }
-                else if (layerData.layer_name === "Embedding Layer") {
-                    const vocabSize = layerData.vocabSize;
-                    const embeddingDim = layerData.embeddingDim;
-                    const sequence_length = layerData.maxSequenceLength;
-                    const outputSize = sequence_length * embeddingDim;
-                    newLayer = layerBuilder.embeddingLayer(vocabSize, embeddingDim, sequence_length);
-                    newLayer.inputShape = [1, 1, sequence_length];
-                    newLayer.outputShape = [1, 1, embeddingDim, sequence_length];
-                    newLayer.weightShape = [vocabSize, embeddingDim];
-                    newLayer.outputSize = outputSize;
-                }
-                else if (layerData.layer_name === "Recurrent Cell") {
-                    const units = layerData.units;
-                    const return_sequence = layerData.return_sequence || false;
-                    newLayer = layerBuilder.recurrentCell(units, layerData.activation_function_name, return_sequence, layerData.useBias);
-                    newLayer.weightShape = layerData.weightShape;
-                    newLayer.inputShape = layerData.inputShape;
-                    newLayer.outputShape = layerData.outputShape;
-                    newLayer.maxSequenceLength = layerData.maxSequenceLength || 1;
-                }
-                else if (layerData.layer_name === "Trans Convolution") {
-                    const filters = layerData.filters;
-                    const strides = layerData.strides;
-                    const kernelSize = layerData.kernel_size
-                    newLayer = layerBuilder.transConvLayer(filters, strides, kernelSize, layerData.activation_function_name, layerData.padding, layerData.inputShape);
-                    newLayer.weightShape = layerData.weightShape;
-                    newLayer.inputShape = layerData.inputShape;
-                    newLayer.outputShape = layerData.outputShape;
-                }
-                else if (layerData.layer_name === "Reshape") {
-                    newLayer = layerBuilder.reshape(layerData.targetShape);
-                    newLayer.weightShape = layerData.weightShape;
-                    newLayer.inputShape = layerData.inputShape;
-                    newLayer.outputShape = layerData.outputShape;
-                }
-                else if (layerData.layer_name === "Simple Attention") {
-                    newLayer = layerBuilder.simpleAttention(layerData.useBias);
-                    newLayer.weightShape = layerData.weightShape;
-                    newLayer.inputShape = layerData.inputShape;
-                    newLayer.outputShape = layerData.outputShape;
-                    newLayer.dkRoot = layerData.dkRoot;
-                    newLayer.embedDim = layerData.embeddingDim;
-                    newLayer.seqLen = layerData.maxSequenceLength;
-                }
-                else if (layerData.layer_name === "Multi Head Attention") {
-                    newLayer = layerBuilder.multiHeadAttention(layerData.numHeads, layerData.useBias);
-                    newLayer.weightShape = layerData.weightShape;
-                    newLayer.inputShape = layerData.inputShape;
-                    newLayer.outputShape = layerData.outputShape;
-                    newLayer.dkRoot = layerData.dkRoot;
-                    newLayer.embedDim = layerData.embeddingDim;
-                    newLayer.seqLen = layerData.maxSequenceLength;
-                    newLayer.numHeads = layerData.numHeads;
-                    newLayer.headDim = layerData.headDim;
-                }
-                else if (layerData.layer_name === "Layer Normalization") {
-                    newLayer = layerBuilder.layerNorm(layerData.eps);
-                    newLayer.inputShape = layerData.inputShape;
-                    newLayer.outputShape = layerData.outputShape;
-                    newLayer.weightShape = layerData.weightShape;
-                }
-                else {
-                    throw new Error(`[ERROR] Unknown layer type '${layerData.layer_name}' found in model. If this converted model is trained on new version of Neurex, it is recommended to update this runtime version. Check the Neurex update on https://github.com/KarkAngelo114/Neurex/blob/main/CHANGELOG.md for more info.`);
-                }
-                
-                return newLayer;
-            });
+            const layers = parseModel(modelData.layers, weights, biases);
+            this.layers = layers;
 
-            console.log('[SUCCESS]------- Model loaded successfully');
+            const totalWeights = 0;
+            const totalBiases = 0;
+
+            for (const layer of layers) {
+                if (layer.isParametric) {
+                    totalWeights += layer?.weights.length || 0;
+                    totalBiases += layer?.biases.length || 0;
+                }
+            }
+
+            if (showLog) {
+                console.log('[SUCCESS] Model loaded successfully');
+                console.log("Total layers:",layers.length);
+                console.log("Total parameters:", totalWeights + totalBiases);
+            }
+            
         } catch (error) {
             console.error(error);
         }
-    }
-
-    get_task_type() {
-        return this.task || "Task not specified";
     }
 
     /**
@@ -179,11 +92,6 @@ class Runtime {
      produces predictions based on the input data
     */
     async predict(input) {
-        setGlobalParams(this.weights, this.biases);
-
-        if (!this.weights || !this.biases) {
-            throw new Error("Parameters are missing");
-        }
 
         try {
             if (!input) {
@@ -221,18 +129,23 @@ class Runtime {
         let current_input = input
         let all_layer_outputs = [input];
         let zs = [];
-        
-        let pointer = 0;
+
         for (let layer_index = 0; layer_index < this.num_layers; layer_index++) {
+
             const current_layer = this.layers[layer_index];
 
-            const { outputs, z_values, incrementor_value } = current_layer.feedforward(current_input, current_layer, pointer);
-            pointer+=incrementor_value;
+            const feedforwardData = {
+                input: current_input,
+                layerData: current_layer
+            };
+
+            const { outputs, z_values } = current_layer.feedforward(feedforwardData);
 
             zs.push(z_values);
             current_input = outputs;
             all_layer_outputs.push(current_input);
         }
+
 
         return {
             predictions: current_input, 

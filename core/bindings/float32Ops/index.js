@@ -1,3 +1,5 @@
+const { unpackQKVO, transpose2D } = require("../../../utils/utils");
+
 const Relu = (arr) => {
     const output = new Float32Array(arr);
     for (let i = 0; i < output.length; i++) {
@@ -80,6 +82,36 @@ const DLinear = (arr) => {
     return output;
 };
 
+const element_wise_add = (arr1, arr2) => {
+    const output = new Float32Array(arr1.length);
+
+    for (let i = 0; i < arr1.length; i++) {
+        output[i] = arr1[i] + arr2[i];
+    }
+
+    return output;
+}
+
+const MatMul = (input, inputSize, outputSize, weights, biases) => {
+
+    const output = new Float32Array(outputSize);
+
+    output.set(biases);
+
+    for (let i = 0; i < inputSize; i++) {
+        const inputVal = input[i];
+        const rowStart = i * outputSize;
+        const rowEnd = rowStart + outputSize;
+        const weightRow = weights.subarray(rowStart, rowEnd);
+
+        for (let j = 0; j < outputSize; j++) {
+            output[j] += inputVal * weightRow[j];
+        }
+    }
+
+    return output;
+};
+
 const getEmbeddings = (tokenVector, embeddingDim, lookup) => {
     const output = new Float32Array(tokenVector.length * embeddingDim);
 
@@ -101,7 +133,17 @@ const getEmbeddings = (tokenVector, embeddingDim, lookup) => {
     return output;
 }
 
-const MatMul = (input, inputSize, outputSize, weights, biases) => {
+const DenseForward = (input, weightShape, activationFuncType, weights, biases) => {
+    const [inputSize, outputSize] = weightShape;
+    
+    // map activation function string to the activation functions above
+    const activationFunction = {
+        "relu": Relu,
+        "sigmoid":Sigmoid,
+        "tanh":Tanh,
+        "linear":Linear,
+        "softmax":Softmax
+    }
 
     const output = new Float32Array(outputSize);
 
@@ -119,120 +161,72 @@ const MatMul = (input, inputSize, outputSize, weights, biases) => {
         }
     }
 
-    return output;
-};
-
-const ApplyPadding = (input, inputH, inputW, channels, padTop, padBottom, padLeft, padRight) => {
-    const newH = inputH + padTop + padBottom;
-    const newW = inputW + padLeft + padRight;
-    const output = new Float32Array(newH * newW * channels);
-
-    for (let i = 0; i < inputH; i++) {
-        for (let j = 0; j < inputW; j++) {
-            for (let c = 0; c < channels; c++) {
-                const oldIdx = (i * inputW + j) * channels + c;
-                const newIdx = ((i + padTop) * newW + (j + padLeft)) * channels + c;
-                output[newIdx] = input[oldIdx];
-            }
-        }
-    }
     return {
-        data: output,
-        shape: [newH, newW, channels]
+        z_values: output,
+        activated_output: activationFunction[activationFuncType](output)
     };
-};
+}
 
-const Convolve = (input, strides, outputShape, kernelShape, inputShape, weights, biases) => {
+const ConvolveForward = (input, inputShape, outputShape, kernelShape, activationFuncType, weights, biases) => {
+    const [f, kh, kw, d] = kernelShape;
+    const [iH, iW, iD] = inputShape;
+    const [oH, oW, oD] = outputShape;
 
-    const [numFilters, kernelH, kernelW, depth] = kernelShape;
-    const [inputH, inputW] = inputShape;
-    const [outputH, outputW] = outputShape;
+    // map activation function string to the activation functions above
+    const activationFunction = {
+        "relu": Relu,
+        "sigmoid":Sigmoid,
+        "tanh":Tanh,
+        "linear":Linear,
+        "softmax":Softmax
+    }
 
-    const output = new Float32Array(outputH * outputW * numFilters);
+    const output = new Float32Array(oH * oW * oD);
+    const padTop = oH === iH ? Math.floor((kh - 1) / 2) : 0;
+    const padLeft = oW === iW ? Math.floor((kw - 1) / 2) : 0;
 
-    const kernelSize = kernelH * kernelW * depth;
+    for (let h = 0; h < oH; h++) {
+        for (let w = 0; w < oW; w++) {
+            for (let filter = 0; filter < f; filter++) {
+                let sum = biases ? biases[filter] : 0;
 
-    for (let y = 0; y < outputH; y++) {
+                for (let kernelH = 0; kernelH < kh; kernelH++) {
+                    const inputH = h + kernelH - padTop;
+                    if (inputH < 0 || inputH >= iH) continue;
 
-        const baseY = y * strides;
+                    for (let kernelW = 0; kernelW < kw; kernelW++) {
+                        const inputW = w + kernelW - padLeft;
+                        if (inputW < 0 || inputW >= iW) continue;
 
-        for (let x = 0; x < outputW; x++) {
+                        const inputBase = (inputH * iW + inputW) * iD;
+                        const weightBase = ((filter * kh + kernelH) * kw + kernelW) * d;
+                        const channelLimit = d - (d % 4);
 
-            const baseX = x * strides;
-
-            const outBase = (y * outputW + x) * numFilters;
-
-            for (let f = 0; f < numFilters; f++) {
-
-                let sum = biases[f];
-
-                const filterOffset = f * kernelSize;
-
-                for (let ky = 0; ky < kernelH; ky++) {
-
-                    const inY = baseY + ky;
-
-                    if (inY >= inputH) continue;
-
-                    for (let kx = 0; kx < kernelW; kx++) {
-
-                        const inX = baseX + kx;
-
-                        if (inX >= inputW) continue;
-
-                        const inputBase = (inY * inputW + inX) * depth;
-
-                        const kernelBase = filterOffset + (ky * kernelW + kx) * depth;
-
-                        let c = 0;
-
-                        for (; c <= depth - 4; c += 4) {
-                            sum += input[inputBase + c] * weights[kernelBase + c];
-                            sum += input[inputBase + c + 1] * weights[kernelBase + c + 1];
-                            sum += input[inputBase + c + 2] * weights[kernelBase + c + 2];
-                            sum += input[inputBase + c + 3] * weights[kernelBase + c + 3];
+                        for (let channel = 0; channel < channelLimit; channel += 4) {
+                            sum += input[inputBase + channel] * weights[weightBase + channel];
+                            sum += input[inputBase + channel + 1] * weights[weightBase + channel + 1];
+                            sum += input[inputBase + channel + 2] * weights[weightBase + channel + 2];
+                            sum += input[inputBase + channel + 3] * weights[weightBase + channel + 3];
                         }
 
-                        for (; c < depth; c++) {
-                            sum += input[inputBase + c] * weights[kernelBase + c];
+                        for (let channel = channelLimit; channel < d; channel++) {
+                            sum += input[inputBase + channel] * weights[weightBase + channel];
                         }
                     }
                 }
 
-                output[outBase + f] = sum;
+                output[(h * oW + w) * oD + filter] = sum;
             }
         }
     }
 
-    return output;
-};
-
-const DilateInput = (input, shape, stride) => {
-    const [H, W, C] = shape;
-    const dilatedH = (H - 1) * stride + 1;
-    const dilatedW = (W - 1) * stride + 1;
-    
-    const dilatedSize = dilatedH * dilatedW * C;
-    const dilated = new Float32Array(dilatedSize);
-
-    for (let c = 0; c < C; c++) {
-        for (let h = 0; h < H; h++) {
-            for (let w = 0; w < W; w++) {
-                const srcIdx = (h * W + w) * C + c;
-                const dilatedHIdx = h * stride;
-                const dilatedWIdx = w * stride;
-                const dstIdx = (dilatedHIdx * dilatedW + dilatedWIdx) * C + c;
-                dilated[dstIdx] = input[srcIdx];
-            }
-        }
-    }
+    const activatedOutput = activationFunction[activationFuncType](output);
 
     return {
-        data: dilated,
-        dilatedHeight: dilatedH,
-        dilatedWidth: dilatedW
+        z_values: output,
+        activated_output: activatedOutput
     };
-};
+}
 
 const MaxPooling = (arr, pool_size, inputShape, outputShape, strides) => {
     const [poolH, poolW] = pool_size;
@@ -281,16 +275,11 @@ const MaxPooling = (arr, pool_size, inputShape, outputShape, strides) => {
     };
 }
 
-const recurrentMatMul = (input, prevHiddenState,  inputWeightShape, recurrentWeightShape, weights, biases) => {
-    // The weights were concatenated during initialization as:
-    // [input_weights..., recurrent_weights...]
-    const inputSize = inputWeightShape[0];
-    const units = inputWeightShape[1];
-    const range_input_weights = inputSize * units;
-    const output = new Float32Array(units);
+const recurrentMatMul = (input, prevHiddenState, weightShape, input_weights, recurrent_weights, biases) => {
 
-    const input_weights = weights.subarray(0, range_input_weights);
-    const recurrent_weights = weights.subarray(range_input_weights, range_input_weights + recurrentWeightShape[0] * recurrentWeightShape[1]);
+    const [inputSize, units] = weightShape;
+
+    const output = new Float32Array(units);
 
     for (let j = 0; j < units; j++) {
         let z = biases[j];
@@ -309,11 +298,74 @@ const recurrentMatMul = (input, prevHiddenState,  inputWeightShape, recurrentWei
     return output;
 }
 
-const transConv = (input, inputShape, outputShape, strides, filters, weightShape, weights, biases) => {
+const recurrentForward = (input, weightShape, weights, biases, seqLen, returnSequence, activationFunc) => {
+
+    // map activation function string to the activation functions above
+    const activationFunction = {
+        "relu": Relu,
+        "sigmoid":Sigmoid,
+        "tanh":Tanh,
+        "linear":Linear,
+        "softmax":Softmax
+    }
+
+    const [featureSize, units] = weightShape; // [featureSize, units, units, units] or just [featureSize, units]. Featuresize * units is for input recurrent weights and units * units is for recurrent weights.
+
+    const input_weights_Size = featureSize * units;
+    const recurrent_weights_size = units * units;
+
+    const input_weights = weights.subarray(0, input_weights_Size);
+    const recurrent_weights = weights.subarray(-recurrent_weights_size); // get the remaining weights
+
+    // initialized hidden state
+    let hidden_state = new Float32Array(units).fill(0);
+
+    const all_z_values = new Float32Array(units * seqLen);
+    const all_hidden_states = new Float32Array(units * seqLen);
+
+    // loop through sequence
+    for (let t = 0; t < seqLen; t++) {
+        const input_featureOffset = t * featureSize;
+        const input_feature = input.subarray(input_featureOffset, input_featureOffset + featureSize);
+
+        // run recurrent matmul
+        const z_per_timeStep = recurrentMatMul(input_feature, hidden_state, weightShape, input_weights, recurrent_weights, biases);
+
+        // after the recurrent matmul, perform the activation function and it will become the prev hidden state
+        hidden_state = activationFunction[activationFunc](z_per_timeStep);
+
+        // write the z_per_timeStep (the pre-activated vector) to the `all_z_values` buffer for backprop derivative and BPTT
+        all_z_values.set(z_per_timeStep, t * units);
+        // write the hidden state to the `all_hidden_state` buffer.
+        all_hidden_states.set(hidden_state, t * units);
+    }
+
+    // if `returnSequence` is true, return the entire hidden states, otherwise return only the last N elements representing the last vector
+    const finalOutput = returnSequence ? all_hidden_states : all_hidden_states.subarray(-units);
+    const final_z_values = all_z_values;
+
+
+    return {
+        activatedOutput: finalOutput,
+        z_values: final_z_values
+    }
+
+}
+
+const transConvForward = (input, inputShape, outputShape, strides, filters, weightShape, activationType, weights, biases) => {
     
     const [iH, iW, iD] = inputShape;
     const [oH, oW, oD] = outputShape;
     const [f, kh, kw, d] = weightShape;
+
+    // map activation function string to the activation functions above
+    const activationFunction = {
+        "relu": Relu,
+        "sigmoid":Sigmoid,
+        "tanh":Tanh,
+        "linear":Linear,
+        "softmax":Softmax
+    }
 
     const output = new Float32Array(oH * oW * oD);
 
@@ -333,15 +385,24 @@ const transConv = (input, inputShape, outputShape, strides, filters, weightShape
     // Clear output first (just in case)
     output.fill(0);
 
+    /*
+     * Bias is added ONCE per output element
+     */
+    for (let y = 0; y < oH; y++) {
+        for (let x = 0; x < oW; x++) {
+
+            const outputBase = (y * oW + x) * f;
+
+            for (let filter = 0; filter < f; filter++) {
+                output[outputBase + filter] += biases[filter];
+            }
+        }
+    }
+
     const padH = Math.max(0, (iH - 1) * strides + kh - oH);
     const padW = Math.max(0,(iW - 1) * strides + kw - oW);
     const padTop = Math.floor(padH / 2);
     const padLeft = Math.floor(padW / 2);
-
-    // Flat index helpers.
-    const inputIndex = (y, x, c) => (y * iW + x) * iD + c;
-    const outputIndex = (y, x, c) => (y * oW + x) * f + c;
-    const weightIndex = (filter, ky, kx, c) =>(((filter * kh) + ky) * kw + kx) * d + c;
 
     for (let iy = 0; iy < iH; iy++) {
         for (let ix = 0; ix < iW; ix++) {
@@ -385,51 +446,13 @@ const transConv = (input, inputShape, outputShape, strides, filters, weightShape
         }
     }
 
-    /*
-     * Bias is added ONCE per output element, after all
-     * input/kernel contributions have been accumulated.
-     */
-    for (let y = 0; y < oH; y++) {
-        for (let x = 0; x < oW; x++) {
+    const activatedOutput = activationFunction[activationType](output);
 
-            const outputBase = (y * oW + x) * f;
-
-            for (let filter = 0; filter < f; filter++) {
-                output[outputBase + filter] += biases[filter];
-            }
-        }
-    }
-
-    return output;
+    return {
+        z_values: output,
+        activated_output: activatedOutput 
+    };
 };
-
-const scale = (input, scalingValue) => {
-    const output = input;
-
-    for (let i = 0; i < input.length; i++) {
-        output[i] /= scalingValue;
-    }
-
-    return output;
-}
-
-const dotProduct = (arr1, arr2, inputSize, outputSize) => {
-    const output = new Float32Array(outputSize);
-
-    for (let i = 0; i < inputSize; i++) {
-        const inputVal = arr1[i];
-
-        const rowStart = i * outputSize;
-        const rowEnd = rowStart + outputSize;
-        const inputVal2 = arr2.subarray(rowStart, rowEnd);
-
-        for (let j = 0; j < outputSize; j++) {
-            output[j] += inputVal * inputVal2[j];
-        }
-    }
-
-    return output;
-}
 
 const computelayerNorm = (input, size, gamma, beta, eps) => {
     let mean = 0;
@@ -458,17 +481,7 @@ const computelayerNorm = (input, size, gamma, beta, eps) => {
     return outputs;
 }
 
-const projectToQKV = (
-    input, 
-    Q_weights, 
-    Q_bias,
-    K_weights, 
-    K_bias,
-    V_weights,
-    V_bias,
-    embeddingDim,
-    sequenceLen
-) => {
+const projectToQKV = (input, Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, embeddingDim, sequenceLen ) => {
     const Q = new Float32Array(sequenceLen * embeddingDim);
     const K = new Float32Array(sequenceLen * embeddingDim);
     const V = new Float32Array(sequenceLen * embeddingDim);
@@ -485,8 +498,221 @@ const projectToQKV = (
         K: K,
         V: V
     }
+}
 
+const dotProduct = (arr1, arr2, inputSize, outputSize) => {
+    const output = new Float32Array(outputSize);
 
+    for (let i = 0; i < inputSize; i++) {
+        const inputVal = arr1[i];
+
+        const rowStart = i * outputSize;
+        const rowEnd = rowStart + outputSize;
+        const inputVal2 = arr2.subarray(rowStart, rowEnd);
+
+        for (let j = 0; j < outputSize; j++) {
+            output[j] += inputVal * inputVal2[j];
+        }
+    }
+
+    return output;
+}
+
+const scale = (input, scalingValue) => {
+    const output = input;
+
+    for (let i = 0; i < input.length; i++) {
+        output[i] /= scalingValue;
+    }
+
+    return output;
+}
+
+const CoreSimpleAttention = (input, weights, biases, embedDim, seqLen, dkRoot, useCausalMasking) => {
+    const {Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias} = unpackQKVO(weights, biases, null, null, embedDim);
+
+    const {Q, K, V} = projectToQKV(input, Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, embedDim, seqLen);
+
+    const transpose_K = transpose2D(K, seqLen, embedDim);
+
+    const scores = new Float32Array(seqLen * seqLen);
+    for (let t = 0; t < seqLen; t++) {
+        const Qrow = Q.subarray(t * embedDim, (t + 1) * embedDim);
+        const rowScores = dotProduct(Qrow, transpose_K, embedDim, seqLen); // inputSize=embedDim, outputSize=seqLen
+        scores.set(rowScores, t * seqLen);
+    }
+
+    const scaledvals = scale(scores, dkRoot);
+
+    const softmaxOutput = new Float32Array(seqLen * seqLen);
+    for (let t = 0; t < seqLen; t++) {
+        const row = scaledvals.subarray(t * seqLen, (t + 1) * seqLen);
+
+        if (useCausalMasking) {
+            for (let future = t + 1; future < seqLen; future++) {
+                row[future] = -1e9;
+            }
+        }
+        softmaxOutput.set(Softmax(row), t * seqLen);
+    }
+
+    const output = new Float32Array(seqLen * embedDim);
+    for (let t = 0; t < seqLen; t++) {
+        const srow = softmaxOutput.subarray(t * seqLen, (t + 1) * seqLen);
+        const orow = dotProduct(srow, V, seqLen, embedDim); // inputSize=seqLen, outputSize=embedDim
+        output.set(orow, t * embedDim);
+    }
+
+    const output_object = {
+        X: input,
+        Q: Q, 
+        K: K, 
+        V: V,
+        S: softmaxOutput,
+        output: output
+    };
+
+    return output_object;
+}
+
+const CoreMultiHeadAttention = (input, weights, biases, embedDim, seqLen, numHeads, headDim, dkRoot, useCausalMasking) => {
+    // 1. Unpack Q, K, V, and O
+    const { Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, O_weights, O_bias } = unpackQKVO(weights, biases, null, null, embedDim, true);
+
+    // 2. Project Input to Q, K, V [seqLen, embedDim]
+    const {Q, K, V} = projectToQKV(input, Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, embedDim, seqLen);
+
+    const mhaOutput = new Float32Array(seqLen * embedDim);
+
+    const scoresPerHead = seqLen * seqLen;
+    const S_per_head = new Float32Array(numHeads * scoresPerHead);
+
+    // 3. Process Each Head Independently
+    for (let h = 0; h < numHeads; h++) {
+        const headOffset = h * headDim;
+
+        // Extract Head-specific Q, K, V slices [seqLen, headDim]
+        const Q_h = new Float32Array(seqLen * headDim);
+        const K_h = new Float32Array(seqLen * headDim);
+        const V_h = new Float32Array(seqLen * headDim);
+
+        for (let t = 0; t < seqLen; t++) {
+            Q_h.set(Q.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
+            K_h.set(K.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
+            V_h.set(V.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
+        }
+
+        // just like in simple attention, we ran dot product each Q * (K^T)
+        const transpose_K_h = transpose2D(K_h, seqLen, headDim);
+        const scores = new Float32Array(seqLen * seqLen);
+        for (let t = 0; t < seqLen; t++) {
+            const Qrow = Q_h.subarray(t * headDim, (t + 1) * headDim);
+            const rowScores = dotProduct(Qrow, transpose_K_h, headDim, seqLen);
+            scores.set(rowScores, t * seqLen);
+        }
+
+        // causal masking
+        if (useCausalMasking) {
+            for (let i = 0; i < seqLen; i++) {
+                for (let j = i + 1; j < seqLen; j++) {
+                    scores[i * seqLen + j] = -1e9;
+                }
+            }
+        }
+    
+        // scale scores
+        const scaledVals = scale(scores, dkRoot);
+
+        // apply softmax to scaled scores
+        const softmaxOutput = new Float32Array(seqLen * seqLen);
+        for (let t = 0; t < seqLen; t++) {
+            const row = scaledVals.subarray(t * seqLen, (t + 1) * seqLen);
+            const softmaxRow = Softmax(row);
+            softmaxOutput.set(softmaxRow, t * seqLen);
+        }
+        
+        S_per_head.set(softmaxOutput, h * scoresPerHead);
+
+        // Multiply Softmax Scores with V_h & Write Back to Concatenated Array
+        for (let t = 0; t < seqLen; t++) {
+            const srow = softmaxOutput.subarray(t * seqLen, (t + 1) * seqLen);
+            const headOutRow = dotProduct(srow, V_h, seqLen, headDim);
+            
+            // Insert back into the target head position in mhaOutput
+            const targetIdx = t * embedDim + headOffset;
+            mhaOutput.set(headOutRow, targetIdx);
+        }
+    }
+
+    // Step 4. Final Linear Projection (W_O) [seqLen, embedDim]
+    let finalOutput = new Float32Array(seqLen * embedDim);
+    for (let t = 0; t < seqLen; t++) {
+        const mhaRow = mhaOutput.subarray(t * embedDim, (t + 1) * embedDim);
+        finalOutput.set(MatMul(mhaRow, embedDim, embedDim, O_weights, O_bias), t * embedDim);
+    }
+
+    const output_object = {
+        X: input,
+        Q: Q, 
+        K: K, 
+        V: V,
+        mhaOutput: mhaOutput,
+        S_perHead: S_per_head,
+        finalOutput: finalOutput
+    };
+
+    return output_object;
+}
+
+const SinusoidalPositionalEncoding = (input, embeddingDim, sequenceLength) => {
+   if (input.length !== embeddingDim * sequenceLength) {
+        throw new Error(
+            `Sinusoidal positional encoding shape mismatch: input length ${input.length}, ` +
+            `expected ${embeddingDim * sequenceLength}`
+        );
+    }
+
+    const output = new Float32Array(input);
+
+    for (let pos = 0; pos < sequenceLength; pos++) {
+        const offset = pos * embeddingDim;
+
+        let i = 0;
+
+        // Unroll the embedding-dimension loop four times per iteration.
+        for (; i <= embeddingDim - 4; i += 4) {
+            const pairIndex = Math.floor(i / 2);
+            const exponent = (2 * pairIndex) / embeddingDim;
+            const angle = pos / Math.pow(10000, exponent);
+
+            output[offset + i] += (i % 2 === 0) ? Math.sin(angle) : Math.cos(angle);
+
+            const pairIndex1 = Math.floor((i + 1) / 2);
+            const exponent1 = (2 * pairIndex1) / embeddingDim;
+            const angle1 = pos / Math.pow(10000, exponent1);
+            output[offset + i + 1] += (i % 2 === 1) ? Math.sin(angle1) : Math.cos(angle1);
+
+            const pairIndex2 = Math.floor((i + 2) / 2);
+            const exponent2 = (2 * pairIndex2) / embeddingDim;
+            const angle2 = pos / Math.pow(10000, exponent2);
+            output[offset + i + 2] += (i % 2 === 0) ? Math.sin(angle2) : Math.cos(angle2);
+
+            const pairIndex3 = Math.floor((i + 3) / 2);
+            const exponent3 = (2 * pairIndex3) / embeddingDim;
+            const angle3 = pos / Math.pow(10000, exponent3);
+            output[offset + i + 3] += (i % 2 === 1) ? Math.sin(angle3) : Math.cos(angle3);
+        }
+
+        for (; i < embeddingDim; i++) {
+            const pairIndex = Math.floor(i / 2);
+            const exponent = (2 * pairIndex) / embeddingDim;
+            const angle = pos / Math.pow(10000, exponent);
+
+            output[offset + i] += (i % 2 === 0) ? Math.sin(angle) : Math.cos(angle);
+        }
+    }
+
+    return output;
 }
 
 module.exports = {
@@ -500,17 +726,15 @@ module.exports = {
     DTanh,
     DSoftmax,
     DLinear,
+    element_wise_add,
     getEmbeddings,
-    MatMul,
-    ApplyPadding,
-    Convolve,
-    DilateInput,
-    Convolve,
+    DenseForward,
+    ConvolveForward,
+    recurrentForward,
     MaxPooling,
-    recurrentMatMul,
-    transConv,
-    scale,
-    dotProduct,
+    transConvForward,
     computelayerNorm,
-    projectToQKV
+    CoreSimpleAttention,
+    CoreMultiHeadAttention,
+    SinusoidalPositionalEncoding
 }

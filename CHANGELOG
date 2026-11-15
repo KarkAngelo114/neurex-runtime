@@ -12,6 +12,7 @@
 - JSON model metadata has been restructured to match how the main library load models.
 - layer names has been renamed when loading a JSON model (e.g. "connected_layer" is now renamed to "Connected Layer") when attempting to load old JSON models after updating to the latest runtime version.
 
+
 # v1.0.1 (Latest)
 - repurposed to be browser compatible. Removed retraining capabilites and data preprocessing tools.
 

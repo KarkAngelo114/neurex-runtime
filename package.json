@@ -18,9 +18,9 @@
       "index.d.ts",
       "core/",
       "layers/",
-      "params_init/",
       "utils/",
-      "preprocessor"
+      "preprocessor/",
+      "err_flags/"
   ],
   "scripts": {
     "build":"rollup -c"

@@ -1,28 +1,28 @@
+
 const { getEmbeddings } = require('../../core/bindings');
+const errFlags = require('../../err_flags');
 
 
-/**
- * The feedforward logic of this layer
- * @param {Float32Array} input input features 
- * @param {Object} current_layer current layer object coonfiguration
- * @param {Number} pointer a pointer to be used for getting the corresponding weights and biases
- * @param {Number} outputTemplatePointer a pointer to be used for getting the corresponding output tensor template
- * @returns {{ outputs: Float32Array, z_values: Float32Array, incrementor_value: Number }}
- */
-const feedforward = (input, current_layer, pointer) => {
-    const embeddingDim = current_layer.embeddingDim;
+const feedforward = (data) => {
+    const layerData = data.layerData;
+    const embeddingDim = layerData.embeddingDim;
+    const input = data.input;
+    const weights = layerData.weights;
 
-    const output = getEmbeddings(input, embeddingDim, pointer);
+    const output = getEmbeddings(input, weights, embeddingDim);
 
-    if (output.some(v => Number.isNaN(v))) throw new Error("Error - output array has NaNs on Embedding layer (feedforward)");
+    if (output.some(v => Number.isNaN(v))) {
+        console.error("NaN detected during feedforward in embedding layer");
+        throw new Error(errFlags.NAN_ERR);
+    };
+
     
     return {
         outputs: output, 
         z_values: output,
-        incrementor_value: 1
     };
 }
 
 module.exports = {
-    feedforward,
+    feedforward
 }

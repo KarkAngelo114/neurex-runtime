@@ -1,38 +1,48 @@
-const activation = require('../../core/bindings');
-const { transConv } = require("../../core/bindings");
-const { XavierInitialization, calculateTransposedTensorShape, getTransposedPaddingSizes } = require('../../utils/utils');
 
+const {transConvForward} = require("../../core/bindings");
+const errFlags = require('../../err_flags');
 
-/**
- * The feedforward logic of this layer
- * @param {Float32Array} input input features 
- * @param {Object} current_layer current layer object coonfiguration
- * @param {Number} pointer a pointer to be used for getting the corresponding weights and biases
- * @param {Number} outputTemplatePointer a pointer to be used for getting the corresponding output tensor template
- * @returns {{ outputs: Float32Array, z_values: Float32Array, incrementor_value: Number }}
- */
-const feedforward = (input, current_layer, pointer) => {
+const feedforward = (data) => {
+    const layerData = data.layerData;
+    const input = data.input;
     
-    const inputShape = current_layer.inputShape; // [iH, iW, iD]
-    const outputShape = current_layer.outputShape; // [oH, oW, oD]
-    const weightShape = current_layer.weightShape; // [f, kh, kw, d]
-    const strides = current_layer.strides;
-    const filters = current_layer.filters;
-    const activation_function = activation[current_layer.activation_function.name];
+    const inputShape = layerData.inputShape; // [iH, iW, iD]
+    const outputShape = layerData.outputShape; // [oH, oW, oD]
+    const weightShape = layerData.weightShape; // [f, kh, kw, d]
+    const strides = layerData.strides;
+    const filters = layerData.filters;
+    const activation_function_string = layerData.activation_function.name;
+    const weights = layerData.weights;
+    const biases = layerData.biases;
 
-    const transConvOutput = transConv(input, inputShape, outputShape, strides, filters, weightShape, pointer);
-    if (transConvOutput.some(v => Number.isNaN(v))) throw new Error("[Trans Conv Error] output array has NaNs after trans conv Ops");
+    const {z_values, activated_output} = transConvForward(
+        input,
+        weights, 
+        biases,
+        inputShape, 
+        outputShape, 
+        strides, 
+        filters, 
+        weightShape, 
+        activation_function_string, 
+    );
 
-    const output = activation_function(transConvOutput);
-    if (output.some(v => Number.isNaN(v))) throw new Error("[Trans Conv Error] output array has NaNs after applying activation");
+
+    if (activated_output.some(v => Number.isNaN(v))) {
+        console.error("[Trans Conv Error] output array has NaNs after applying activation");
+        throw new Error(errFlags.NAN_ERR);
+    }
+
+    layerData.cache = {
+        layer_output: activated_output,
+    }
 
     return {
-        outputs: output,
-        z_values: transConvOutput,
-        incrementor_value: 1
+        outputs: activated_output,
+        z_values: z_values,
     }
 }
 
 module.exports = {
-    feedforward,
+    feedforward
 }

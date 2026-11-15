@@ -12,6 +12,13 @@ declare module 'neurex-runtime' {
      * The `Runtime` class is the core of this library. Similar to `Neurex` core class in the `NeurexJS` library,
      * the `Runtime` class can also load models and perform inference
      */
+
+    export interface modelLoadingOption {
+        /** boolean state to show log. */
+        showLog?: boolean;
+    }
+
+
     export class Runtime {
         
         /**
@@ -22,11 +29,12 @@ declare module 'neurex-runtime' {
 
         /**
          * @async
-         * @method loadSavedModel is the method use for loading the model. But unlike on `NeurexJS` main library where you can load an `.nrx` file, this method accepts a parsed JSON. Therefore, your model must be in JSON format so that you can import the model and parsed it's contents.
+         * @method loadSavedModel loads a parsed JSON model
          * @param modelData parsed JSON data
+         * @param {modelLoadingOption} options option parameter
          * @throws {Error} if reading JSON data has a problem or model configuration 
          */
-        loadSavedModel(modelData: Object): void;
+        loadSavedModel(modelData: Object, options: modelLoadingOption): void;
 
         /**
         * @async

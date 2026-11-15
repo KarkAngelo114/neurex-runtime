@@ -1,5 +1,4 @@
-const { getGlobalParams } = require('../../params_init');
-const { unpackQKVO, transpose2D } = require('../../utils/utils');
+const errFlags = require('../../err_flags');
 
 /**
   * this runtime version only needs feedforward related functions.
@@ -9,38 +8,6 @@ const { unpackQKVO, transpose2D } = require('../../utils/utils');
 const functions = require('./float32Ops');
 
 /**
- *  "✅☑️"
- * @function getEmbeddings
- * @param {Array<Number>} tokenVector an array of token vector 
- * @param {Number} embeddingDim embedding dim value
- * @param {Number} pointer pointer value corresponding to the global parameter of weights and biases 
- * @returns {Float32Array} flattened embeddings
- */
-const getEmbeddings = (tokenVector, embeddingDim, pointer) => functions.getEmbeddings(
-    Array.from(tokenVector), 
-    embeddingDim, 
-    getGlobalParams().globalWeights[pointer],
-);
-
-/**
- * "✅☑️"
- * @function MatMul
- * @param {Float32Array} inputs - 1D float32array of input features
- * @param {Number} inputSize - the output size of the previous layer is the input size of this layer
- * @param {Number} outputSize - the layer size of this layer
- * @param {Number} pointer - a pointer that will be use to index the corresponding parameter from global params
- * @returns 1D array of output
- */
-const MatMul = (inputs, inputSize, outputSize, pointer) => functions.MatMul(
-    inputs, 
-    inputSize, 
-    outputSize, 
-    getGlobalParams().globalWeights[pointer], 
-    getGlobalParams().globalBiases[pointer], 
-);
-
-/**
- * "✅☑️"
  * @function relu
  * @param {Float32Array} input - 1D array of features 
  * @returns - 1D array of activated features (Using ReLu)
@@ -48,7 +15,6 @@ const MatMul = (inputs, inputSize, outputSize, pointer) => functions.MatMul(
 const relu = (input) => functions.Relu(input)
 
 /**
- * "✅☑️"
  * @function sigmoid
  * @param {Array<Number>} input - 1D array of features 
  * @returns - 1D array of activated features (Using Sigmoid)
@@ -56,7 +22,6 @@ const relu = (input) => functions.Relu(input)
 const sigmoid = (input) => functions.Sigmoid(input);
 
 /**
- * "✅☑️"
  * @function tanh
  * @param {Array<Number>} input - 1D array of features 
  * @returns - 1D array of activated features (Using Tanh)
@@ -64,7 +29,6 @@ const sigmoid = (input) => functions.Sigmoid(input);
 const tanh = (input) => functions.Tanh(input);
 
 /**
- * "✅☑️"
  * @function softmax
  * @param {Array<Number>} input - 1D array of features 
  * @returns - 1D array of activated features (Using Softmax)
@@ -72,7 +36,6 @@ const tanh = (input) => functions.Tanh(input);
 const softmax = (input) => functions.Softmax(input);
 
 /**
- * "✅☑️"
  * @function linear
  * @param {Array<Number>} input - 1D array of features 
  * @returns - 1D array of activated features (Using Linear)
@@ -80,7 +43,7 @@ const softmax = (input) => functions.Softmax(input);
 const linear = (input) => functions.Linear(input); 
 
 /**
- * "✅☑️"
+ *
  * @function drelu
  * @param {Array<Number>} input - 1D array of features 
  * @returns - 1D array of activated features (Using ReLu Derivative)
@@ -88,7 +51,7 @@ const linear = (input) => functions.Linear(input);
 const drelu = (input) => functions.DReLu(input);
 
 /**
- * "✅☑️"
+ *
  * @function dsigmoid
  * @param {Array<Number>} input - 1D array of features 
  * @returns - 1D array of activated features (Using Sigmoid Derivative)
@@ -96,7 +59,7 @@ const drelu = (input) => functions.DReLu(input);
 const dsigmoid = (input) => functions.DSigmoid(input);
 
 /**
- * "✅☑️"
+ *
  * @function dtanh
  * @param {Array<Number>} input - 1D array of features 
  * @returns - 1D array of activated features (Using Tanh Derivative)
@@ -104,7 +67,7 @@ const dsigmoid = (input) => functions.DSigmoid(input);
 const dtanh = (input) => functions.DTanh(input);
 
 /**
- * "✅☑️"
+ *
  * @function dsoftmax
  * @param {Array<Number>} input - 1D array of features 
  * @returns - 1D array of activated features (Using Softmax Derivative)
@@ -112,7 +75,6 @@ const dtanh = (input) => functions.DTanh(input);
 const dsoftmax = (input) => functions.DSoftmax(input)
 
 /**
- * "✅☑️"
  * @function dlinear
  * @param {Array<Number>} input - 1D array of features 
  * @returns - 1D array of activated features (Using Linear Derivative)
@@ -120,50 +82,73 @@ const dsoftmax = (input) => functions.DSoftmax(input)
 const dlinear = (input) => functions.DLinear(input);
 
 /**
- * "✅☑️"
- * @param {Float32Array} input 
- * @param {Number} inputH 
- * @param {Number} inputW 
- * @param {Number} channels 
- * @param {Number} padTop 
- * @param {Number} padBottom 
- * @param {Number} padLeft 
- * @param {Number} padRight 
- * @returns padded tensor
+ * @param {Array<Number>} arr1 - a flat array input
+ * @param {Array<Number>} arr2- a flat array input
+ * @returns {Float32Array}
  */
-const applyPadding = (input, inputH, inputW, channels, padTop, padBottom, padLeft, padRight) => functions.ApplyPadding(input, inputH, inputW, channels, padTop, padBottom, padLeft, padRight);
+const element_wise_add = (arr1, arr2) => {
+    if (arr1.length != arr2.length) {
+        console.error(`[ERROR] Error: Both arrays are not equal in length. array1: ${arr1.length} | array2:${arr2.length}`);
+        throw new Error(errFlags.UNEQUAL_SIZE);
+    }
+
+    return functions.element_wise_add(arr1, arr2);
+}
 
 /**
- * "✅☑️"
- * @param {Float32Array} input input to perform convolution
- * @param {Number} strides stride value
- * @param {Array<Number>} outputShape [oH, oW]
- * @param {Array<Number>} kernelShape [num_filters, Kh, Kw, channels]
- * @param {Array<Number>} inputShape [iH, iW] 
- * @param {Number} pointer pointer value to fetch corresponding parameters of the layer from the global store
- * @returns {Float32Array} convolution result
+ * 
+ * @function getEmbeddings
+ * @param {Array<Number>} tokenVector an array of token vector 
+ * @param {Float32Array} weights
+ * @param {Number} embeddingDim embedding dim value
+ * @returns {Float32Array} flattened embeddings
  */
-const Convolve = (input, strides, outputShape, kernelShape, inputShape, pointer) => functions.Convolve(
+const getEmbeddings = (tokenVector, weights, embeddingDim) => functions.getEmbeddings(
+    Array.from(tokenVector), 
+    embeddingDim, 
+    weights
+)
+
+/**
+ * 
+ * Performs a linear operation of a classic dense layer and applies activation directly to the output as one bulk operation. 
+ * @param {Float32Array} input 
+ * @param {Array<Number>} weightShape 
+ * @param {String} activationFunc 
+ * @param {Float32Array} weights
+ * @param {Float32Array} biases
+ * @returns {{z_values: Float32Array, activated_output: Float32Array}}
+ */
+const DenseForward = (input, weights, biases, weightShape, activationFunc) =>  functions.DenseForward(
     input, 
-    strides, 
-    outputShape, 
-    kernelShape, 
-    inputShape, 
-    getGlobalParams().globalWeights[pointer], 
-    getGlobalParams().globalBiases[pointer], 
+    weightShape,
+    activationFunc.toLowerCase(),
+    weights, 
+    biases,
 );
 
 /**
- * "✅☑️" dilate the input inserting 0s
+ * Performs the classic operation of a convolution layer and applies activation function directly to the output as one bulk operation
  * @param {Float32Array} input 
- * @param {Array<Number>} shape_array 
- * @param {Number} strides 
- * @returns {Object} {data, dilatedHeight, dilatedWidth}
+ * @param {Float32Array} weights 
+ * @param {Float32Array} biases 
+ * @param {Array<Number>} inputShape 
+ * @param {Array<Number>} outputShape 
+ * @param {Array<Number>} kernelShape 
+ * @param {String} activationFunc 
+ * @returns {{z_values: Float32Array,activated_output: Float32Array }}
  */
-const Dilate_Input = (input, shape_array, strides) => functions.DilateInput(input, shape_array, strides);
+const ConvolveForward = (input, weights, biases, inputShape, outputShape, kernelShape, activationFunc) => functions.ConvolveForward(
+    input,
+    inputShape,
+    outputShape,
+    kernelShape,
+    activationFunc.toLowerCase(),
+    weights, 
+    biases,
+);
 
 /**
- * "✅☑️"
  * @function MaxPool
  * @param {Float32Array} input - current input passed down to this layer 
  * @param {Array<Number>} poolSize - pool size of the sliding window
@@ -174,221 +159,143 @@ const Dilate_Input = (input, shape_array, strides) => functions.DilateInput(inpu
 const MaxPool = (input, poolSize, inputShape, outputShape, strides) => functions.MaxPooling(input, poolSize, inputShape, outputShape, strides);
 
 /**
- * "☑️"
- * @param {Float32Array} input input vector
- * @param {Float32Array} prevHiddenState hidden temporal state
- * @param {Array<Number>} inputWeightShape input weight shape
- * @param {Array<Number>} recurrentWeightShape recurrent weight shape
- * @param {Number} pointer value to reference the weights and biases 
- * @returns 
+ * @param {Float32Array} input 
+ * @param {Float32Array} weights 
+ * @param {Float32Array} biases 
+ * @param {Array<Number>} weightShape 
+ * @param {Number} seqLen 
+ * @param {String} activationFunc 
+ * @param {Boolean} returnSequence 
+ * @returns {{activatedOutput: Float32Array, z_values: Float32Array}}
  */
-const recurrentMatMul = (input, prevHiddenState, inputWeightShape, recurrentWeightShape, pointer) => functions.recurrentMatMul(
-    input, 
-    prevHiddenState,
-    inputWeightShape, 
-    recurrentWeightShape, 
-    getGlobalParams().globalWeights[pointer], 
-    getGlobalParams().globalBiases[pointer],
+const recurrentForward = (input, weights, biases, weightShape, seqLen, activationFunc, returnSequence) => functions.recurrentForward(
+    input,
+    weightShape,
+    weights,
+    biases,
+    seqLen,
+    returnSequence,
+    activationFunc.toLowerCase(),
 );
 
+
 /**
- * "✅☑️"
+ * Performs the transpose convolution operation and applies activation output directly as one bulk operation
  * @param {Float32Array} input 
+ * @param {Float32Array} weights 
+ * @param {Float32Array} biases 
  * @param {Array<Number>} inputShape 
  * @param {Array<Number>} outputShape 
  * @param {Number} strides 
  * @param {Number} filters 
  * @param {Array<Number>} weightShape 
- * @param {Number} pointer 
- * @returns {Float32Array} trans conv output.
+ * @param {String} activationType
+ * @returns {{z_values: Float32Array, activated_output: Float32Array}}
  */
-const transConv = (input, inputShape, outputShape, strides, filters, weightShape, pointer) => functions.transConv(
+const transConvForward = (input, weights, biases, inputShape, outputShape, strides, filters, weightShape, activationType) => functions.transConvForward(
     input, 
     inputShape, 
     outputShape, 
     strides, 
     filters, 
-    weightShape, 
-    getGlobalParams().globalWeights[pointer], 
-    getGlobalParams().globalBiases[pointer],
+    weightShape,
+    activationType.toLowerCase(),
+    weights, 
+    biases,
 );
 
 /**
- * "☑️"
- * @param {Float32Array} arr1 
- * @param {Float32Array} arr2 
- * @param {Number} inputSize 
- * @param {Number} outputSize 
- * @returns {Float32Array}
- */
-const dotProduct = (arr1, arr2, inputSize, outputSize) => functions.dotProduct(arr1, arr2, inputSize, outputSize);
-
-const scale = (input, scalingValue) => functions.scale(input, scalingValue);
-
-/**
- * "✅☑️"
  * @param {Float32Array} input 
+ * @param {Float32Array} weights 
+ * @param {Float32Array} biases 
  * @param {number} size 
  * @param {number} eps
- * @param {number} pointer 
  * @returns 
  */
-const computeLayerNorm = (input, size, eps, pointer) => functions.computelayerNorm(
+const computeLayerNorm = (input, weights, biases, size, eps) => functions.computelayerNorm(
     input, 
     size, 
-    getGlobalParams().globalWeights[pointer], 
-    getGlobalParams().globalBiases[pointer], 
-    eps,
-    pointer
+    weights, 
+    biases, 
+    eps
+);
+
+/**
+ * @param {Float32Array} input the input tensor
+ * @param {Float32Array} weights 
+ * @param {Float32Array} biases
+ * @param {Number} embedDim embedding dimension
+ * @param {Number} seqLen sequence length value 
+ * @param {Number} dkRoot dkRoot value. Used for scaling attention scores
+ * @param {Boolean} useCausalMasking cacusal masking boolean value 
+ * @returns {{ X: Float32Array, Q: Float32Array, K: Float32Array, V: Float32Array, S: Float32Array, output: Float32Array}}
+ */
+const CoreSimpleAttention = (input, weights, biases, embedDim, seqLen, dkRoot, useCausalMasking) => functions.CoreSimpleAttention(
+    input, 
+    weights,
+    biases,
+    embedDim,
+    seqLen,
+    dkRoot,
+    useCausalMasking
+);
+
+/**
+ *
+ * @param {Float32Array} input 
+ * @param {Float32Array} weights 
+ * @param {Float32Array} biases 
+ * @param {Number} embedDim embedding dimension
+ * @param {Number} seqLen sequence length value 
+ * @param {Number} numHeads number of heads that process scaled dot product in parallel
+ * @param {Number} headDim head dim value
+ * @param {Number} dkRoot dkRoot value. Used for scaling attention scores
+ * @param {Boolean} useCausalMasking causal masking state. If set to `true`, it will apply casual masking on the attention scores in order to not look up to future tokens.
+ * @returns {{X: Float32Array, Q: Float32Array, K: Float32Array, V: Float32Array, mhaOutput: Float32Array, S_perHead: Float32Array, finalOutput: Float32Array}}
+ */
+const CoreMultiHeadAttention = (input, weights, biases, embedDim, seqLen, numHeads, headDim, dkRoot, useCausalMasking = false) => functions.CoreMultiHeadAttention(
+    input,
+    weights,
+    biases,
+    embedDim,
+    seqLen, 
+    numHeads,
+    headDim, 
+    dkRoot,
+    useCausalMasking
 );
 
 /**
  * 
  * @param {Float32Array} input 
- * @param {Object} layerData 
- * @param {Number} pointer 
- * @returns 
+ * @param {Number} embeddingDim 
+ * @param {Number} sequenceLength 
+ * @returns {Float32Array}
  */
-const CoreAttention = (input, layerData, pointer) => {
-    const { embedDim, dkRoot, seqLen } = layerData;
-    const weights = getGlobalParams().globalWeights[pointer];
-    const biases = getGlobalParams().globalBiases[pointer];
-
-    const {Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias} = unpackQKVO(weights, biases, null, null, embedDim);
-
-    const { Q, K, V } = functions.projectToQKV(input, Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, embedDim, seqLen, pointer);
-
-    const transpose_K = transpose2D(K, seqLen, embedDim);
-
-    const scores = new Float32Array(seqLen * seqLen);
-    for (let t = 0; t < seqLen; t++) {
-        const Qrow = Q.subarray(t * embedDim, (t + 1) * embedDim);
-        const rowScores = dotProduct(Qrow, transpose_K, embedDim, seqLen); // inputSize=embedDim, outputSize=seqLen
-        scores.set(rowScores, t * seqLen);
-    }
-
-    const scaledvals = scale(scores, dkRoot);
-
-    const softmaxOutput = new Float32Array(seqLen * seqLen);
-    for (let t = 0; t < seqLen; t++) {
-        const row = scaledvals.subarray(t * seqLen, (t + 1) * seqLen);
-        softmaxOutput.set(softmax(row), t * seqLen);
-    }
-
-    const output = new Float32Array(seqLen * embedDim);
-    for (let t = 0; t < seqLen; t++) {
-        const srow = softmaxOutput.subarray(t * seqLen, (t + 1) * seqLen);
-        const orow = dotProduct(srow, V, seqLen, embedDim); // inputSize=seqLen, outputSize=embedDim
-        output.set(orow, t * embedDim);
-    }
-
-    layerData.cache = {
-        X: input,
-        Q: Q, 
-        K: K, 
-        V: V,
-        S: softmaxOutput
-    };
-    
-    return output;
-}
-
-const CoreMultiHeadAttention = (input, layerData, pointer) => {
-
-    const {embedDim, seqLen, numHeads, headDim, dkRoot} = layerData;
-
-    const weights = getGlobalParams().globalWeights[pointer];
-    const biases = getGlobalParams().globalBiases[pointer];
-
-    // 1. Unpack Q, K, V, and O
-    const { Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, O_weights, O_bias } = unpackQKVO(weights, biases, null, null, embedDim, true);
-
-    // 2. Project Input to Q, K, V [seqLen, embedDim]
-    const {Q, K, V} = functions.projectToQKV(input, Q_weights, Q_bias, K_weights, K_bias, V_weights, V_bias, embedDim, seqLen, pointer);
-
-    const mhaOutput = new Float32Array(seqLen * embedDim);
-    const S_per_head = [];
-
-    // 3. Process Each Head Independently
-    for (let h = 0; h < numHeads; h++) {
-        const headOffset = h * headDim;
-
-        // Extract Head-specific Q, K, V slices [seqLen, headDim]
-        const Q_h = new Float32Array(seqLen * headDim);
-        const K_h = new Float32Array(seqLen * headDim);
-        const V_h = new Float32Array(seqLen * headDim);
-
-        for (let t = 0; t < seqLen; t++) {
-            Q_h.set(Q.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
-            K_h.set(K.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
-            V_h.set(V.subarray(t * embedDim + headOffset, t * embedDim + headOffset + headDim), t * headDim);
-        }
-
-        // just like in simple attention, we ran dot product each Q * (K^T)
-        const transpose_K_h = transpose2D(K_h, seqLen, headDim);
-        const scores = new Float32Array(seqLen * seqLen);
-        for (let t = 0; t < seqLen; t++) {
-            const Qrow = Q_h.subarray(t * headDim, (t + 1) * headDim);
-            const rowScores = dotProduct(Qrow, transpose_K_h, headDim, seqLen);
-            scores.set(rowScores, t * seqLen);
-        }
-
-        const scaledVals = scale(scores, dkRoot);
-        const softmaxOutput = new Float32Array(seqLen * seqLen);
-
-        for (let t = 0; t < seqLen; t++) {
-            const row = scaledVals.subarray(t * seqLen, (t + 1) * seqLen);
-            const softmaxRow = softmax(row);
-            softmaxOutput.set(softmaxRow, t * seqLen);
-        }
-        S_per_head.push(softmaxOutput);
-
-        // Multiply Softmax Scores with V_h & Write Back to Concatenated Array
-        for (let t = 0; t < seqLen; t++) {
-            const srow = softmaxOutput.subarray(t * seqLen, (t + 1) * seqLen);
-            const headOutRow = dotProduct(srow, V_h, seqLen, headDim);
-            
-            // Insert back into the target head position in mhaOutput
-            const targetIdx = t * embedDim + headOffset;
-            mhaOutput.set(headOutRow, targetIdx);
-        }
-    }
-
-    // Step 4. Final Linear Projection (W_O) [seqLen, embedDim]
-    let finalOutput = new Float32Array(seqLen * embedDim);
-
-    for (let t = 0; t < seqLen; t++) {
-        const mhaRow = mhaOutput.subarray(t * embedDim, (t + 1) * embedDim);
-        finalOutput.set(functions.MatMul(mhaRow, embedDim, embedDim, O_weights, O_bias), t * embedDim);
-    }
-
-    layerData.cache = {
-        X: input,
-        Q, K, V,
-        mhaOutput,
-        S_perHead: S_per_head
-    };
-
-    return finalOutput;
-};
+const sinusoidalPE = (input, embeddingDim, sequenceLength) => functions.SinusoidalPositionalEncoding(
+    input, 
+    embeddingDim, 
+    sequenceLength,
+);
 
 module.exports = {
-    getEmbeddings,
-    MatMul,
     relu,
     sigmoid,
     tanh,
     softmax,
     linear,
-    applyPadding,
-    Convolve,
-    Dilate_Input,
-    MaxPool,
-    recurrentMatMul,
-    transConv,
-    CoreAttention,
+    element_wise_add,
+    
+    getEmbeddings,
+    DenseForward,
+    ConvolveForward,
     computeLayerNorm,
+    MaxPool,
+    recurrentForward,
+    transConvForward,
+    CoreSimpleAttention,
     CoreMultiHeadAttention,
+    sinusoidalPE,
     derivatives: {
         relu: drelu,
         sigmoid: dsigmoid,

@@ -1,48 +1,46 @@
-const activation = require('../../core/bindings')
-const { applyPadding, Convolve, Dilate_Input} = require("../../core/bindings");
-const { calculateTensorShape, getPaddingSizes } = require("../../utils/utils");
+const { ConvolveForward } = require("../../core/bindings");
+const errFlags = require('../../err_flags');
 
-/**
- * The feedforward logic of this layer
- * @param {Float32Array} input input features 
- * @param {Object} current_layer current layer object coonfiguration
- * @param {Number} pointer a pointer to be used for getting the corresponding weights and biases
- * @param {Number} outputTemplatePointer a pointer to be used for getting the corresponding output tensor template
- * @returns {{ outputs: Float32Array, z_values: Float32Array, incrementor_value: Number }}
- */
-const feedforward = (input, current_layer, pointer) => {
-    let [f, kh, kw, kd] = current_layer.weightShape;
-    let [input_H, input_W, input_D] = current_layer.inputShape; 
-    let padding = current_layer.padding;
-    let strides = current_layer.strides;
+const feedforward = (data) => {
+    const layerData = data.layerData;
+    const kernelShape = layerData.weightShape;
+    const inputShape= layerData.inputShape;
+    const outputShape = layerData.outputShape;
+    const input = data.input;
+    const weights = layerData.weights;
+    const biases = layerData.biases;
+    const [input_H, input_W, input_D] = inputShape;
 
-    // 1. compute expected output tensor shape
-    const { OutputHeight, OutputWidth } = calculateTensorShape(input_H, input_W, kh, kw, input_D, current_layer.strides, current_layer.padding);
+    if (input.some(Number.isNaN)) {
+        console.error("Input has NaNs detected during feedforward in convolutional layer");
+        throw new Error(errFlags.NAN_ERR);
+    }
 
-    // 2. get padding sizes for each sides
-    const {top, bottom, left, right} = getPaddingSizes(input_H, input_W, kh, kw, strides, padding);
+    const totalSize = layerData.inputShape.reduce((acc, val) => acc * val, 1);
 
-    // 3. apply padding
-    const {data, shape} = applyPadding(input, input_H, input_W, input_D, top, bottom, left, right);
+    if (input.length != totalSize) {
+        console.error(`Input tensor doesn't match with the expected input tensor shape: Expected shape/size: ${[input_H, input_W, input_D]} or ${totalSize}. The size of the input entered is ${input.length}`);
+        throw new Error(errFlags.SHAPE_ERR);
+    }
 
-    // 4. Perform the convolve operation using the shapes calculated in step 1
-    const convolve_result = Convolve(data, current_layer.strides, [OutputHeight, OutputWidth], [f, kh, kw, kd], [shape[0], shape[1]], pointer);
+    const activationFuncString = layerData.activation_function.name;
+    const {z_values, activated_output} = ConvolveForward(input, weights, biases, inputShape, outputShape, kernelShape, activationFuncString);
 
-    if (convolve_result.some(Number.isNaN)) throw new Error('NaN detected on convolve result');
+    if (activated_output.some(v => Number.isNaN(v))) {
+        console.error("NaN detected after activation function during feedforward in convolutional layer");
+        throw new Error(errFlags.NAN_ERR);
+    }
 
-    // 5. activate each depth input using the given activation function
-    const activation_function = activation[current_layer.activation_function.name];
-    const outputs = activation_function(convolve_result);
-
-    if (outputs.some(v => Number.isNaN(v))) throw new Error("Error - output array has Nans");
+    layerData.cache = {
+        layer_output: activated_output,
+    }
 
     return {
-        outputs: outputs,
-        z_values: convolve_result,
-        incrementor_value: 1
+        outputs: activated_output,
+        z_values: z_values,
     };
 }
 
 module.exports = {
-    feedforward,
+    feedforward
 }

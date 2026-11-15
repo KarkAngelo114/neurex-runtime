@@ -1,23 +1,32 @@
-const { CoreMultiHeadAttention } = require('../../core/bindings/entry');
+const { CoreMultiHeadAttention} = require('../../core/bindings/entry');
+const errFlags = require('../../err_flags');
 
+const feedforward = (data) => {
 
-/**
- * The feedforward logic of this layer
- * @param {Float32Array} input input features 
- * @param {Object} current_layer current layer object coonfiguration
- * @param {Number} pointer a pointer to be used for getting the corresponding weights and biases
- * @param {Number} outputTemplatePointer a pointer to be used for getting the corresponding output tensor template
- * @returns {{ outputs: Float32Array, z_values: Float32Array, incrementor_value: Number }}
- */
-const feedforward = (input, current_layer, pointer) => {
-    const output = CoreMultiHeadAttention(input, current_layer, pointer);
+    const layerData = data.layerData;
+    const input = data.input;
 
-    if (output.some(v => Number.isNaN(v))) throw new Error("[ERROR]---- output array has NaNs (Multi-Head Attention during feed forward)");
+    const {embedDim, seqLen, numHeads, headDim, dkRoot, useCausalMasking, weights, biases} = layerData;
+
+    const {Q, K, V, mhaOutput, S_perHead, finalOutput} = CoreMultiHeadAttention(input, weights, biases,  embedDim, seqLen, numHeads, headDim, dkRoot, useCausalMasking);
+
+    layerData.cache = {
+        X: input,
+        Q: Q, 
+        K: K, 
+        V: V,
+        mhaOutput: mhaOutput,
+        S_perHead: S_perHead
+    };
+
+    if (finalOutput.some(v => Number.isNaN(v))) {
+        console.error("[ERROR] output array has NaNs (Multi-Head Attention during feed forward)");
+        throw new Error(errFlags.NAN_ERR);
+    }
 
     return {
-        outputs: output,
-        z_values: output,
-        incrementor_value: 1
+        outputs: finalOutput,
+        z_values: finalOutput,
     };
 }
 
