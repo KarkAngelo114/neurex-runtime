@@ -5,6 +5,7 @@
 - added support for simple attention layers.
 - added support for multi-head attention layers.
 - added support for normalizatio layers (layer norm).
+- added support for the positional dense layer.
 - added functions used for word processing.
 - exposed functions use for word processing tasks (e.g: `buildVocab()`, `buildWord2Id()`, and `Encode()`) under the `NeurexRuntime` namespace (via CDNs).
 

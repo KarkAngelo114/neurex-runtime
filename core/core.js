@@ -54,8 +54,8 @@ class Runtime {
             const layers = parseModel(modelData.layers, weights, biases);
             this.layers = layers;
 
-            const totalWeights = 0;
-            const totalBiases = 0;
+            let totalWeights = 0;
+            let totalBiases = 0;
 
             for (const layer of layers) {
                 if (layer.isParametric) {

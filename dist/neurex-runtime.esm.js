@@ -627,6 +627,40 @@ function requireFloat32Ops () {
 	    };
 	};
 
+	const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc) => {
+	    // map activation function string to the activation functions above
+	    const activationFunction = {
+	        "relu": Relu,
+	        "sigmoid":Sigmoid,
+	        "tanh":Tanh,
+	        "linear":Linear,
+	        "softmax":Softmax
+	    };
+
+	    const [featureSize, units] = weightShape; // [featureSize, units]
+	    const activatedOutput = new Float32Array(units * seqLen);
+	    const z_values = new Float32Array(units * seqLen);
+
+	    // apply the same shared dense projection at every timestep
+	    for (let t = 0; t < seqLen; t++) {
+	        const input_featureOffset = t * featureSize;
+	        const input_feature = input.subarray(input_featureOffset, input_featureOffset + featureSize);
+
+	        const z_t = MatMul(input_feature, featureSize, units, weights, biases);
+
+	        const output = activationFunction[activationFunc](z_t);
+
+	        // write back to the final buffers
+	        z_values.set(z_t, t * units);
+	        activatedOutput.set(output, t * units);
+	    }
+
+	    return {
+	        activatedOutput: activatedOutput,
+	        z_values: z_values
+	    }
+	};
+
 	const ConvolveForward = (input, inputShape, outputShape, kernelShape, activationFuncType, weights, biases) => {
 	    const [f, kh, kw, d] = kernelShape;
 	    const [iH, iW, iD] = inputShape;
@@ -1187,6 +1221,7 @@ function requireFloat32Ops () {
 	    element_wise_add,
 	    getEmbeddings,
 	    DenseForward,
+	    positionalDenseForward,
 	    ConvolveForward,
 	    recurrentForward,
 	    MaxPooling,
@@ -1332,6 +1367,25 @@ function requireEntry () {
 	    activationFunc.toLowerCase(),
 	    weights, 
 	    biases,
+	);
+
+	/**
+	 * Applies a dense projection independently at each timestep, sharing the same weights across the sequence.
+	 * @param {Float32Array} input
+	 * @param {Float32Array} weights
+	 * @param {Float32Array} biases
+	 * @param {Array<Number>} weightShape [featureSize, units]
+	 * @param {Number} seqLen sequence length
+	 * @param {String} activationFunc
+	 * @returns {{activatedOutput: Float32Array, z_values: Float32Array}}
+	 */
+	const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc) => functions.positionalDenseForward(
+	    input,
+	    weights,
+	    biases,
+	    weightShape,
+	    seqLen,
+	    activationFunc.toLowerCase(),
 	);
 
 	/**
@@ -1495,6 +1549,7 @@ function requireEntry () {
 	    
 	    getEmbeddings,
 	    DenseForward,
+	    positionalDenseForward,
 	    ConvolveForward,
 	    computeLayerNorm,
 	    MaxPool,
@@ -2126,6 +2181,60 @@ function requireSinusoidal_positionalEncoding () {
 	return sinusoidal_positionalEncoding;
 }
 
+var positionalDense;
+var hasRequiredPositionalDense;
+
+function requirePositionalDense () {
+	if (hasRequiredPositionalDense) return positionalDense;
+	hasRequiredPositionalDense = 1;
+	const { positionalDenseForward } = requireEntry();
+	const errFlags = requireErr_flags();
+
+	/**
+	 * Runs a shared dense projection over every timestep of the sequence.
+	 * `layerData.weights`/`layerData.biases` were loaded from the exported model.
+	 */
+	const feedforward = (data) => {
+	    const layerData = data.layerData;
+	    const input = data.input;
+	    const weights = layerData.weights;
+	    const biases = layerData.biases;
+	    const weightShape = layerData.weightShape;
+	    const seqLen = layerData.seqLen || 1;
+	    const activation = layerData.activation_function.name;
+
+	    const { activatedOutput, z_values } = positionalDenseForward(
+	        input,
+	        weights,
+	        biases,
+	        weightShape,
+	        seqLen,
+	        activation,
+	    );
+
+	    if (activatedOutput.some(v => Number.isNaN(v)) || z_values.some(v => Number.isNaN(v))) {
+	        console.error("NaN detected during feedforward in positional dense layer");
+	        throw new Error(errFlags.NAN_ERR);
+	    }
+
+	    layerData.cache = {
+	        input: input,
+	        layer_output: activatedOutput,
+	        zs: z_values
+	    };
+
+	    return {
+	        outputs: activatedOutput,
+	        z_values: z_values,
+	    };
+	};
+
+	positionalDense = {
+	    feedforward,
+	};
+	return positionalDense;
+}
+
 var layers;
 var hasRequiredLayers;
 
@@ -2150,6 +2259,7 @@ function requireLayers () {
 	const residual_start = requireResidual_start();
 	const residual_end = requireResidual_end();
 	const spe = requireSinusoidal_positionalEncoding();
+	const pd = requirePositionalDense();
 
 	class Layers {
 	    /**
@@ -2481,6 +2591,36 @@ function requireLayers () {
 	        }
 	    }
 
+	    /**
+	     * A `positionalDense` applies a connected-layer projection independently at each timestep, sharing the same weights across the sequence and returning every timestep's output.
+	     * Unlike a recurrent cell, it has no hidden state.
+	     * @param {Number} units output size per timestep. Default is `32`.
+	     * @param {String} activation_function specify the activation function for this layer (Available: sigmoid, relu, tanh, linear, softmax). Default is `relu`.
+	     * @param {Boolean} useBias when set to `false`, the layer will not use bias and will skip bias initialization. Default value is `true`.
+	     * @returns {Object} `positional dense` layer config
+	     */
+	    positionalDense(units = 32, activation_function = "relu", useBias = true) {
+	        if (!activation_function || !units || units <= 0) {
+	            throw new Error(errFlags.ARGUMENT_NULL_OR_UNDEFINED);
+	        }
+
+	        let function_name = activation_function.toLowerCase();
+
+	        if (!activation[function_name]) {
+	            throw new Error(errFlags.ACTIVATION_TYPE_ERR);
+	        }
+
+	        return {
+	            layer_name: "Positional Dense",
+	            activation_function: activation[function_name],
+	            units: units,
+	            useBias: useBias,
+	            shapeType: "sequential",
+	            isParametric: true,
+	            feedforward: (data) => pd.feedforward(data),
+	        }
+	    }
+
 	}
 
 	layers = Layers;
@@ -2514,8 +2654,6 @@ function requireParser () {
 
 
 	        let newLayer;
-	        // assign back layer IDs to all layer types
-	        newLayer.layerID = layerData.layerID;
 
 	        if (layerData.layer_name === "Connected Layer") {
 	            newLayer = layerBuilder.connectedLayer(layerData.layer_size, layerData.activation_function_name, layerData.useBias);
@@ -2608,6 +2746,13 @@ function requireParser () {
 	            newLayer.outputShape = layerData.outputShape;
 	            newLayer.weightShape = layerData.weightShape;
 	        }
+	        else if (layerData.layer_name === "Positional Dense") {
+	            newLayer = layerBuilder.positionalDense(layerData.units, layerData.activation_function_name, layerData.useBias);
+	            newLayer.weightShape = layerData.weightShape;
+	            newLayer.inputShape = layerData.inputShape;
+	            newLayer.outputShape = layerData.outputShape;
+	            newLayer.seqLen = layerData.maxSequenceLength || 1;
+	        }
 	        else if (layerData.layer_name === "Sinusoidal Encoding") {
 	            newLayer = layerBuilder.sinusoidalEncoding();
 	            newLayer.inputShape = layerData.inputShape;
@@ -2619,6 +2764,9 @@ function requireParser () {
 	            console.error(`[ERROR] Unknown layer type '${layerData.layer_name}' found in model. It might you've loaded a model that is not compatible to this version of Neurex yet nor has the corresponding layer type to map back. To confirm, you can check layer definitions in ${color.gray}https://neurex-documentation.vercel.app/javascript-nodejs#layers${color.reset} or update to the newest version of Neurex.`);
 	            throw new Error(errFlags.PARSE_ERROR);
 	        }
+
+	        // assign back layer IDs to all layer types
+	        newLayer.layerID = layerData.layerID;
 
 	        if (layerData.isParametric) {  
 	            newLayer.weights = weights[paramPointer];
@@ -2699,8 +2847,8 @@ function requireCore () {
 	            const layers = parseModel(modelData.layers, weights, biases);
 	            this.layers = layers;
 
-	            const totalWeights = 0;
-	            const totalBiases = 0;
+	            let totalWeights = 0;
+	            let totalBiases = 0;
 
 	            for (const layer of layers) {
 	                if (layer.isParametric) {
@@ -2810,20 +2958,76 @@ var hasRequiredTokenizer;
 function requireTokenizer () {
 	if (hasRequiredTokenizer) return tokenizer;
 	hasRequiredTokenizer = 1;
-	const tokenize = (sentence) => {
-	    return sentence
-	        .toLowerCase()
-	        .match(/[a-z]+|\d+|[^\w\s]/g) || [];
+	// Marks the last symbol of a word so BPE can learn suffixes (e.g. "ing</w>").
+	const BPE_END_OF_WORD = "</w>";
+	const BPE_SPECIAL_TOKENS = ["<PAD>", "<UNK>"];
+	// NUL keeps pair keys unambiguous (symbols themselves never contain NUL).
+	const BPE_PAIR_SEPARATOR = "\u0000";
+
+	const tokenize = (sentence, options) => {
+	    const tokenize = sentence.toLowerCase().match(/<\/?[\p{L}][\p{L}\p{N}-]*>|[\p{L}]+(?:'[\p{L}]+)*|\p{N}+|[^\p{L}\p{N}\s]/gu) || [];
+	    
+	    // if user wants to automatically pad the tokenized words
+	    if (options) {
+	        const minLength = options?.minLen || 10;
+	        const filler = options?.filler || "<NONE>";
+
+	        if (tokenize.length < minLength) {
+	            const neededPad = Math.abs(tokenize.length - minLength);
+	            for (let i = 0; i < neededPad; i++) {
+	                tokenize.push(filler); // raw token strings with filler
+	            }
+	        }
+	    }
+
+	    return tokenize;
 	};
 
-	const buildVocab = (sentences) => {
-	    const data = Array.isArray(sentences)
-	        ? sentences
-	        : [sentences];
+	function splitBySyllables(sentence) {
+	    // Regex to approximate English syllables
+	    const syllableRegex = /[^aeiouy]*[aeiouy]+(?:[^aeiouy]*$|[^aeiouy](?=[^aeiouy]))?/gi;
 
-	    return [...new Set(data.flatMap(tokenize))];
+	    return sentence.toLowerCase().trim().split(/\s+/).flatMap(token => {
+	        // 1. Separate leading punctuation, core word, and trailing punctuation
+	        const match = token.match(/^([^\w]*)(.*?)([^\w]*)$/);
+	        if (!match) return [token];
+
+	        const [, leadingPunct, word, trailingPunct] = match;
+	        if (!word) return [token]; // Token was only punctuation (e.g., "—")
+
+	        // 2. Break the clean word into syllables
+	        const syllables = word.match(syllableRegex) || [word];
+
+	        // 3. Reattach punctuation to the first and last syllables
+	        syllables[0] = leadingPunct + syllables[0];
+	        syllables[syllables.length - 1] += trailingPunct;
+
+	        return syllables;
+	    });
+	}
+
+	const buildVocab = (sentences, tokenization_level = "word-level") => {
+
+	    if (tokenization_level.toLowerCase() === "word-level") {
+	        const data = Array.isArray(sentences)
+	            ? sentences
+	            : [sentences];
+
+	        return [...new Set(data.flatMap(tokenize))];
+	    }
+	    else if (tokenization_level.toLowerCase() === "sub-word-level") {
+	        const data = Array.isArray(sentences)
+	            ? sentences
+	            : [sentences];
+
+	        return [...new Set(data.flatMap(splitBySyllables))];
+	    }
+	    else {
+	        console.error("[ERROR] Unknown tokenization strategy: ",tokenization_level);
+	        throw new Error("UNKOWN_TOKENIZATION_STRATEGY");
+	    }
+	    
 	};
-
 
 	const buildWord2Id = (vocab) => {
 	    const SPECIAL_TOKENS = ["<PAD>", "<UNK>"];
@@ -2833,9 +3037,25 @@ function requireTokenizer () {
 	};
 
 	// Encode now just uses the pre-built word2id
-	const Encode = (sentence, word2id, max_length) => {
+	const Encode = (sentence, word2id, options) => {
+	    // Accept either an options object or a plain number for `max_length`.
+	    const encodeOptions = typeof options === "number" ? { max_length: options } : (options || {});
+	    const max_length = encodeOptions.max_length || 10;
+	    const padding_position = encodeOptions.padding_position || "right"; // default is right
+	    const tokenization_level = encodeOptions.tokenization_level || "word-level";
 
-	    let token_array = tokenize(sentence).map(word => word2id[word] ?? word2id["<UNK>"]);
+	    let token_array;
+
+	    if (tokenization_level.toLowerCase() === "word-level") {
+	        token_array = tokenize(sentence).map(word => word2id[word] ?? word2id["<UNK>"]);
+	    }
+	    else if (tokenization_level.toLowerCase() === "sub-word-level") {
+	        token_array = splitBySyllables(sentence).map(word => word2id[word] ?? word2id["<UNK>"]);
+	    }
+	    else {
+	        console.error("[ERROR] Unknown tokenization strategy: ",tokenization_level);
+	        throw new Error("UNKOWN_TOKENIZATION_STRATEGY");
+	    }
 
 	    // sentences has different lengths, so we either pad (append 0s) or truncate the encoded input sentence
 	    
@@ -2843,7 +3063,14 @@ function requireTokenizer () {
 	    if (token_array.length < max_length) {
 	        const needed_length = max_length - token_array.length;
 	        const pad = new Array(needed_length).fill(0);
-	        token_array = [...token_array, ...pad];
+
+	        if (padding_position.toLowerCase() === "left") {
+	            token_array = [...pad, ...token_array];
+	        }
+	        else {
+	            token_array = [...token_array, ...pad];
+	        }
+	        
 	    }
 	    // this block is for truncating if the tokenize input is longer than the set maximumn length
 	    else if (token_array.length > max_length) {
@@ -2854,28 +3081,218 @@ function requireTokenizer () {
 	};
 
 
+	/**
+	 * Byte-Pair Encoding (`BPE`) is a subword tokenization algorithm that builds a vocabulary by repeatedly merging the most frequent adjacent pairs of characters or bytes in a text corpus
+	 *
+	 * @param {string|string[]} corpus A sentence or an array of sentences.
+	 * @param {{ type?: string, vocabSize?: number }} [options]
+	 * @returns {{ type: string, vocabSize: number, vocab: string[], word2id: Object, merges: Array<[string, string]>, encode: Function, decode: Function }}
+	 */
+	const BPE_text_tokenizer = (corpus, options = {}) => {
+	    const requestedVocabSize = Number.isInteger(options.vocabSize) ? options.vocabSize : 8000;
+
+	    if (requestedVocabSize < BPE_SPECIAL_TOKENS.length + 1) {
+	        throw new Error("INVALID_VOCAB_SIZE: vocabSize must be at least 3");
+	    }
+	    if (typeof corpus !== "string" && !Array.isArray(corpus)) {
+	        throw new Error("INVALID_CORPUS: expected a string or an array of strings");
+	    }
+
+	    // "low" -> ["l", "o", "w</w>"]
+	    const splitWordIntoSymbols = (word) => {
+	        const symbols = Array.from(word);
+	        if (symbols.length > 0) {
+	            symbols[symbols.length - 1] += BPE_END_OF_WORD;
+	        }
+	        return symbols;
+	    };
+
+	    // Counts adjacent symbol pairs across every word, weighted by word frequency.
+	    const countBpePairs = (wordFrequencies) => {
+	        const pairCounts = new Map();
+
+	        for (const [symbols, frequency] of wordFrequencies) {
+	            for (let i = 0; i < symbols.length - 1; i++) {
+	                const pairKey = symbols[i] + BPE_PAIR_SEPARATOR + symbols[i + 1];
+	                pairCounts.set(pairKey, (pairCounts.get(pairKey) || 0) + frequency);
+	            }
+	        }
+
+	        return pairCounts;
+	    };
+
+	    // Replaces every occurrence of `left` + `right` in `symbols` with the merged
+	    // symbol. Mutates the array in place (its reference is the Map key).
+	    const applyBpeMerge = (symbols, left, right) => {
+	        let i = 0;
+	        while (i < symbols.length - 1) {
+	            if (symbols[i] === left && symbols[i + 1] === right) {
+	                symbols.splice(i, 2, left + right);
+	                // Stay at `i`: the merged symbol may pair with the next one.
+	            } else {
+	                i++;
+	            }
+	        }
+	    };
+
+	    // Tokenize the corpus with the existing word tokenizer and count words.
+	    const sentences = Array.isArray(corpus) ? corpus : [corpus];
+	    const wordTokenCounts = new Map();
+
+	    for (const sentence of sentences) {
+	        for (const token of tokenize(String(sentence))) {
+	            wordTokenCounts.set(token, (wordTokenCounts.get(token) || 0) + 1);
+	        }
+	    }
+
+	    if (wordTokenCounts.size === 0) {
+	        throw new Error("EMPTY_CORPUS: no tokens were found in the corpus");
+	    }
+
+	    // Each unique word is stored as its current symbols + corpus frequency.
+	    const wordFrequencies = new Map();
+	    for (const [token, frequency] of wordTokenCounts) {
+	        wordFrequencies.set(splitWordIntoSymbols(token), frequency);
+	    }
+
+	    // Start the vocabulary with special tokens and every character in the corpus.
+	    const vocabulary = new Set(BPE_SPECIAL_TOKENS);
+	    for (const symbols of wordFrequencies.keys()) {
+	        for (const symbol of symbols) {
+	            vocabulary.add(symbol);
+	        }
+	    }
+
+	    // clean token string for decoding. Removes any token attached to a word token when training BPE vocabulary
+	    const clean = (string) => string.replace(/<\/w>$/, "");
+
+	    // final clean ensuring punctuation is properly set (e.g: The decoded text is "How are you ?". It should be: "How are you?")
+	    const setPunctuations = (string) => string.trim().replace(/\s+/g, " ").replace(/\s+((?![\p{Ps}\p{Pi}])\p{P})/gu, "$1");
+
+	    const merges = [];
+
+	    // Learn merges until the vocabulary reaches the requested size.
+	    while (vocabulary.size < requestedVocabSize) {
+	        const pairCounts = countBpePairs(wordFrequencies);
+
+	        let bestPairKey = null;
+	        let bestPairCount = 0;
+
+	        for (const [pairKey, count] of pairCounts) {
+	            if (count > bestPairCount) {
+	                bestPairCount = count;
+	                bestPairKey = pairKey;
+	            }
+	        }
+
+	        if (bestPairKey === null) {
+	            break; // No adjacent pairs remain (all words are single symbols).
+	        }
+
+	        const [left, right] = bestPairKey.split(BPE_PAIR_SEPARATOR);
+	        merges.push([left, right]);
+	        vocabulary.add(left + right);
+
+	        for (const symbols of wordFrequencies.keys()) {
+	            applyBpeMerge(symbols, left, right);
+	        }
+	    }
+
+	    const vocab = [...vocabulary];
+	    const word2id = Object.fromEntries(vocab.map((token, index) => [token, index]));
+	    const padId = word2id["<PAD>"];
+	    const unkId = word2id["<UNK>"];
+
+	    // Applies the learned merges, in rank order, to a single word.
+	    const encodeWord = (word) => {
+	        const symbols = splitWordIntoSymbols(word);
+
+	        for (const [left, right] of merges) {
+	            applyBpeMerge(symbols, left, right);
+	        }
+
+	        return symbols.map((symbol) => (word2id[symbol] ?? unkId));
+	    };
+
+	    /**
+	     * Encodes text into token IDs.
+	     *
+	     * @param {string} text Input sentence or prompt.
+	     * @param {{ maxLength?: number, padding_position?: "left"|"right" }} [encodeOptions]
+	     * @returns {number[]} Token IDs. When `maxLength` is given, the result is
+	     * truncated to it and padded with `<PAD>` (id 0) to reach that length.
+	     */
+	    const encode = (text, encodeOptions = {}) => {
+	        const maxLength = encodeOptions.maxLength;
+	        const paddingPosition = (encodeOptions.padding_position || "right").toLowerCase();
+
+	        let ids = tokenize(String(text)).flatMap(encodeWord);
+
+	        if (Number.isInteger(maxLength) && maxLength > 0) {
+	            if (ids.length > maxLength) {
+	                ids = ids.slice(0, maxLength);
+	            } else if (ids.length < maxLength) {
+	                const padding = new Array(maxLength - ids.length).fill(padId);
+	                ids = paddingPosition === "left" ? [...padding, ...ids] : [...ids, ...padding];
+	            }
+	        }
+
+	        return ids;
+	    };
+
+	    const decode = (array_tokens, word2id) => {
+	        let decoded_text = "";
+	        const id_to_token = Object.fromEntries(
+	            Object.entries(word2id).map(([token, token_id]) => [token_id, token])
+	        );
+
+	        for (const token_id of array_tokens) {
+	            const token_string = id_to_token[token_id];
+	            if (token_string === undefined) {
+	                throw new Error(`INVALID_TOKEN_ID: ${token_id}`);
+	            }
+	            if (token_string !== "<PAD>") {
+	                decoded_text += ` ${clean(token_string)}`;
+	            }
+	        }
+
+
+	        return setPunctuations(decoded_text);
+	    };
+
+	    return {
+	        vocabSize: vocab.length,
+	        vocab,
+	        word2id,
+	        merges,
+	        encode,
+	        decode
+	    };
+	};
+
 	tokenizer = {
+	    tokenize,
 	    buildVocab,
 	    buildWord2Id,
 	    Encode,
-	    tokenize
+	    BPE_text_tokenizer
 	};
 	return tokenizer;
 }
 
-var neurexruntime;
-var hasRequiredNeurexruntime;
+var neurexRuntime;
+var hasRequiredNeurexRuntime;
 
-function requireNeurexruntime () {
-	if (hasRequiredNeurexruntime) return neurexruntime;
-	hasRequiredNeurexruntime = 1;
+function requireNeurexRuntime () {
+	if (hasRequiredNeurexRuntime) return neurexRuntime;
+	hasRequiredNeurexRuntime = 1;
 	// const Runtime = require('./core/core.js');
 	// const { buildVocab, buildWord2Id, Encode, tokenize } = require('./preprocessor/tokenizer.js')
 
 	// exports.Runtime = Runtime;
 
 	const Runtime = requireCore();
-	const { buildVocab, buildWord2Id, Encode, tokenize } = requireTokenizer();
+	const { buildVocab, buildWord2Id, Encode, tokenize, BPE_text_tokenizer } = requireTokenizer();
 
 
 	// under `NeurexRuntime` namespace, they can use the exported module like this:
@@ -2885,24 +3302,26 @@ function requireNeurexruntime () {
 	// const vocab = NeurexRuntime.buildVocab(extracted_text_data);
 	// const word2ID_output = NeurexRuntime.buildWord2Id(vocab);
 	// const encoded_data = NeurexRuntime.Encode("Hello World", word2ID_output, 20);
-	neurexruntime = {
+	neurexRuntime = {
 	  Runtime,
 	  buildVocab,
 	  buildWord2Id,
 	  Encode,
-	  tokenize
+	  tokenize,
+	  BPE_text_tokenizer
 	};
-	return neurexruntime;
+	return neurexRuntime;
 }
 
-var neurexruntimeExports = requireNeurexruntime();
+var neurexRuntimeExports = requireNeurexRuntime();
 
 const { 
     Runtime, 
     buildVocab,
     buildWord2Id,
     Encode,
-    tokenize
-} = neurexruntimeExports;
+    tokenize,
+    BPE_text_tokenizer
+} = neurexRuntimeExports;
 
-export { Encode, Runtime, buildVocab, buildWord2Id, tokenize };
+export { BPE_text_tokenizer, Encode, Runtime, buildVocab, buildWord2Id, tokenize };

@@ -167,6 +167,40 @@ const DenseForward = (input, weightShape, activationFuncType, weights, biases) =
     };
 }
 
+const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc) => {
+    // map activation function string to the activation functions above
+    const activationFunction = {
+        "relu": Relu,
+        "sigmoid":Sigmoid,
+        "tanh":Tanh,
+        "linear":Linear,
+        "softmax":Softmax
+    }
+
+    const [featureSize, units] = weightShape; // [featureSize, units]
+    const activatedOutput = new Float32Array(units * seqLen);
+    const z_values = new Float32Array(units * seqLen);
+
+    // apply the same shared dense projection at every timestep
+    for (let t = 0; t < seqLen; t++) {
+        const input_featureOffset = t * featureSize;
+        const input_feature = input.subarray(input_featureOffset, input_featureOffset + featureSize);
+
+        const z_t = MatMul(input_feature, featureSize, units, weights, biases);
+
+        const output = activationFunction[activationFunc](z_t);
+
+        // write back to the final buffers
+        z_values.set(z_t, t * units);
+        activatedOutput.set(output, t * units);
+    }
+
+    return {
+        activatedOutput: activatedOutput,
+        z_values: z_values
+    }
+}
+
 const ConvolveForward = (input, inputShape, outputShape, kernelShape, activationFuncType, weights, biases) => {
     const [f, kh, kw, d] = kernelShape;
     const [iH, iW, iD] = inputShape;
@@ -729,6 +763,7 @@ module.exports = {
     element_wise_add,
     getEmbeddings,
     DenseForward,
+    positionalDenseForward,
     ConvolveForward,
     recurrentForward,
     MaxPooling,

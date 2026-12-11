@@ -19,8 +19,6 @@ const parseModel= (model_layers, weights, biases) => {
 
 
         let newLayer;
-        // assign back layer IDs to all layer types
-        newLayer.layerID = layerData.layerID;
 
         if (layerData.layer_name === "Connected Layer") {
             newLayer = layerBuilder.connectedLayer(layerData.layer_size, layerData.activation_function_name, layerData.useBias);
@@ -113,6 +111,13 @@ const parseModel= (model_layers, weights, biases) => {
             newLayer.outputShape = layerData.outputShape;
             newLayer.weightShape = layerData.weightShape;
         }
+        else if (layerData.layer_name === "Positional Dense") {
+            newLayer = layerBuilder.positionalDense(layerData.units, layerData.activation_function_name, layerData.useBias);
+            newLayer.weightShape = layerData.weightShape;
+            newLayer.inputShape = layerData.inputShape;
+            newLayer.outputShape = layerData.outputShape;
+            newLayer.seqLen = layerData.maxSequenceLength || 1;
+        }
         else if (layerData.layer_name === "Sinusoidal Encoding") {
             newLayer = layerBuilder.sinusoidalEncoding();
             newLayer.inputShape = layerData.inputShape;
@@ -124,6 +129,9 @@ const parseModel= (model_layers, weights, biases) => {
             console.error(`[ERROR] Unknown layer type '${layerData.layer_name}' found in model. It might you've loaded a model that is not compatible to this version of Neurex yet nor has the corresponding layer type to map back. To confirm, you can check layer definitions in ${color.gray}https://neurex-documentation.vercel.app/javascript-nodejs#layers${color.reset} or update to the newest version of Neurex.`);
             throw new Error(errFlags.PARSE_ERROR);
         }
+
+        // assign back layer IDs to all layer types
+        newLayer.layerID = layerData.layerID;
 
         if (layerData.isParametric) {  
             newLayer.weights = weights[paramPointer];

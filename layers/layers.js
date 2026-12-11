@@ -16,6 +16,7 @@ const normModule = require('./layer_functions/layerNorm');
 const residual_start = require('./layer_functions/residual_start');
 const residual_end = require('./layer_functions/residual_end');
 const spe = require('./layer_functions/sinusoidal_positionalEncoding');
+const pd = require('./layer_functions/positionalDense');
 
 class Layers {
     /**
@@ -344,6 +345,36 @@ class Layers {
             useBias: false,
             isParametric: false,
             feedforward: (data) => residual_end.feedforward(data),
+        }
+    }
+
+    /**
+     * A `positionalDense` applies a connected-layer projection independently at each timestep, sharing the same weights across the sequence and returning every timestep's output.
+     * Unlike a recurrent cell, it has no hidden state.
+     * @param {Number} units output size per timestep. Default is `32`.
+     * @param {String} activation_function specify the activation function for this layer (Available: sigmoid, relu, tanh, linear, softmax). Default is `relu`.
+     * @param {Boolean} useBias when set to `false`, the layer will not use bias and will skip bias initialization. Default value is `true`.
+     * @returns {Object} `positional dense` layer config
+     */
+    positionalDense(units = 32, activation_function = "relu", useBias = true) {
+        if (!activation_function || !units || units <= 0) {
+            throw new Error(errFlags.ARGUMENT_NULL_OR_UNDEFINED);
+        }
+
+        let function_name = activation_function.toLowerCase();
+
+        if (!activation[function_name]) {
+            throw new Error(errFlags.ACTIVATION_TYPE_ERR);
+        }
+
+        return {
+            layer_name: "Positional Dense",
+            activation_function: activation[function_name],
+            units: units,
+            useBias: useBias,
+            shapeType: "sequential",
+            isParametric: true,
+            feedforward: (data) => pd.feedforward(data),
         }
     }
 

@@ -128,6 +128,25 @@ const DenseForward = (input, weights, biases, weightShape, activationFunc) =>  f
 );
 
 /**
+ * Applies a dense projection independently at each timestep, sharing the same weights across the sequence.
+ * @param {Float32Array} input
+ * @param {Float32Array} weights
+ * @param {Float32Array} biases
+ * @param {Array<Number>} weightShape [featureSize, units]
+ * @param {Number} seqLen sequence length
+ * @param {String} activationFunc
+ * @returns {{activatedOutput: Float32Array, z_values: Float32Array}}
+ */
+const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc) => functions.positionalDenseForward(
+    input,
+    weights,
+    biases,
+    weightShape,
+    seqLen,
+    activationFunc.toLowerCase(),
+);
+
+/**
  * Performs the classic operation of a convolution layer and applies activation function directly to the output as one bulk operation
  * @param {Float32Array} input 
  * @param {Float32Array} weights 
@@ -288,6 +307,7 @@ module.exports = {
     
     getEmbeddings,
     DenseForward,
+    positionalDenseForward,
     ConvolveForward,
     computeLayerNorm,
     MaxPool,

@@ -5,5 +5,6 @@ export const {
     buildVocab,
     buildWord2Id,
     Encode,
-    tokenize
+    tokenize,
+    BPE_text_tokenizer
 } = pkg;

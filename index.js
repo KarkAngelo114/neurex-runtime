@@ -4,7 +4,7 @@
 // exports.Runtime = Runtime;
 
 const Runtime = require('./core/core.js');
-const { buildVocab, buildWord2Id, Encode, tokenize } = require('./preprocessor/tokenizer.js');
+const { buildVocab, buildWord2Id, Encode, tokenize, BPE_text_tokenizer } = require('./preprocessor/tokenizer.js');
 
 
 // under `NeurexRuntime` namespace, they can use the exported module like this:
@@ -19,5 +19,6 @@ module.exports = {
   buildVocab,
   buildWord2Id,
   Encode,
-  tokenize
+  tokenize,
+  BPE_text_tokenizer
 };

@@ -1,71 +1,105 @@
+/**
+ * A browser-compatible library for running inference in the browser.
+ */
+
+export interface modelLoadingOption {
+    /** Whether to log model-loading details. */
+    showLog?: boolean;
+}
+
+export type TokenizationLevel = "word-level" | "sub-word-level";
+
+export interface TokenizeOptions {
+    /** Pad the token list to at least this length. */
+    minLen?: number;
+    /** Token to append when padding. */
+    filler?: string;
+}
+
+export interface TokenizerTrainOptions {
+    /** target vocabulary size, including `<PAD>` and `<UNK>`. Defaults to `8000` */
+    vocabSize?: number;
+}
+
+/** options for `Tokenizer.encode()` */
+ export interface TokenizerEncodeOptions {
+    /** when provided, token IDs are truncated or padded to exactly this length */
+    maxLength?: number;
+    /** side where `<PAD>` tokens are added when the input is shorter than `maxLength`. Defaults to `"right"` */
+    padding_position?: "left" | "right";
+}
+
+/** a tokenizer returned by `BPE_text_tokenizer()` */
+export interface Tokenizer {
+    /** tokenizer algorithm used, currently always `"bpe"` */
+    type: string;
+    /** number of tokens in the vocabulary */
+    vocabSize: number;
+    /** learned vocabulary, indexed by token ID */
+    vocab: string[];
+    /** maps each token string to its token ID */
+    word2id: { [token: string]: number };
+    /** learned BPE merge rules, in rank order */
+    merges: Array<[string, string]>;
+    /** encodes text into token IDs, optionally padded/truncated to `maxLength` */
+    encode(text: string, options?: TokenizerEncodeOptions): number[];
+    /** decodes token IDs to text, ignoring `<PAD>` tokens */
+    decode(token_array: number[], word2id: { [token: string]: number }): string;
+}
+
+export interface EncodeOptions {
+    /** Maximum length of the encoded token sequence. */
+    max_length?: number;
+    /** Whether padding is added to the beginning or end of the sequence. */
+    padding_position?: "left" | "right";
+    /** Tokenization strategy used before encoding. */
+    tokenization_level?: TokenizationLevel;
+}
+
+export class Runtime {
+    /** Returns the miscellaneous data stored with the loaded model. */
+    get_miscellaneous_data(): any;
+
+    /**
+     * Loads a parsed JSON model.
+     * @param modelData Parsed model data.
+     * @param options Model-loading options.
+     */
+    loadSavedModel(modelData: object, options: modelLoadingOption): Promise<void>;
+
+    /**
+     * Produces predictions for a batch of inputs.
+     * @param input Input samples, each flattened to the model's input shape.
+     */
+    predict(input: Array<number[] | Float32Array>): Promise<Float32Array[]>;
+}
 
 /**
- *
- * A ported, browser compatible library to run inference in the browser
- *
- * @module neurex-runtime
+ * Tokenizes a corpus into unique words, symbols, or approximate syllables.
  */
-declare module 'neurex-runtime' {
-    /**
-     * @class
-     *
-     * The `Runtime` class is the core of this library. Similar to `Neurex` core class in the `NeurexJS` library,
-     * the `Runtime` class can also load models and perform inference
-     */
+export function buildVocab(
+    corpus: string | string[],
+    tokenization_level?: TokenizationLevel
+): string[];
 
-    export interface modelLoadingOption {
-        /** boolean state to show log. */
-        showLog?: boolean;
-    }
+/** Assigns unique numeric IDs to vocabulary tokens. */
+export function buildWord2Id(vocab: string[]): Record<string, number>;
+
+/** Tokenizes and encodes a sentence, padding or truncating it to the requested length. */
+export function Encode(
+    sentence: string,
+    word2id: Record<string, number>,
+    options?: number | EncodeOptions
+): number[];
+
+/** Tokenizes a sentence into words, symbols, and numbers. */
+export function tokenize(sentence: string, options?: TokenizeOptions): string[];
 
 
-    export class Runtime {
-        
-        /**
-        * @method get_miscellaneous_data
-        * @returns {any} Saved miscellaneous data upon model saving
-        */
-        get_miscellaneous_data(): any;
-
-        /**
-         * @async
-         * @method loadSavedModel loads a parsed JSON model
-         * @param modelData parsed JSON data
-         * @param {modelLoadingOption} options option parameter
-         * @throws {Error} if reading JSON data has a problem or model configuration 
-         */
-        loadSavedModel(modelData: Object, options: modelLoadingOption): void;
-
-        /**
-        * @async
-        * @method predict produces predictions based on the input data
-        * @param {Array<Array<Number>>} input input data 
-        * @returns {Float32Array} Array of predictions
-        * @throws Error when there's shape mismatch and no input data
-        */
-        predict(input: Number[][]): Float32Array;
-    }
-
-    /**
-     * @function buildVocab - allows you to tokenized an entire corpus into tokens of words, symbols, numbers and removing duplicated words.
-     * @param {String} corpus an array of sentences or large corpus
-     * @returns {Array<String>} an array of tokenized words
-     */
-    export function buildVocab(corpus: String): Array<String>;
-
-    /**
-     * @function buildWord2Id - this function assign unique token IDs to tokenized words. These token IDs will be use to `Encode` input tokenized words.
-     * @param {Array<String>} vocab tokenized words
-     * @returns {Object} an object containing key value pairs. Each key (words) has corresponding value (token ID)
-     */
-    export function buildWord2Id(vocab: String[]): Object;
-
-    /**
-     * @function Encode - this function tokenize a sentence and assign token IDs returning an array of token IDs.
-     * @param {String} sentence input sentence or prompt
-     * @param {Object} buildWord2Id_output the output after calling `buildWord2Id()` function. This key-value object will be use to encode the input sentence and assign corresponding token IDs based on the words in `buildWord2Id_output`
-     * @param {Number} max_length The length of the encoded token containing token IDs.
-     * @returns {Array<Number>} an array of token IDs to be use for token embeddings in the embedding layer 
-     */
-    export function Encode(sentence: String, buildWord2Id_output: Object, max_length: Number): Array<Number>;
-}
+/**
+ * @function BPE_text_tokenizer is a subword tokenization method that builds a vocabulary by repeatedly merging the most frequent adjacent pairs of characters or bytes in a training corpus.
+ * @param {String | Array<String>} corpus a sentence or an array of sentences
+ * @param {TokenizerTrainOptions} options training options
+ * @returns {Tokenizer} a trained tokenizer with an `encode(text, options)` method
+ */
+export function BPE_text_tokenizer(corpus: string | string[], options?: TokenizerTrainOptions): Tokenizer;
