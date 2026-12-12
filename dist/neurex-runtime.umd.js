@@ -2824,7 +2824,8 @@
     	     * @param {String} model - path to your model
     	     */
     	    async loadSavedModel(modelData, options) {
-    	        const showLog = options.showLog || true;
+    	        const showLog = options?.showLog ? true : false;
+
     	        try {
     	            if (!modelData) {
     	                throw new Error('[ERROR]------- No JSON model provided.');
@@ -2840,13 +2841,6 @@
 
     	            // Assign properties
     	            this.miscellaneous = modelData.miscellaneous;
-    	            this.loss_function = modelData.loss_function;
-    	            this.epoch_count = modelData.epoch;
-    	            this.batch_size = modelData.batch_size;
-    	            this.optimizer = modelData.optimizer;
-    	            this.learning_rate = modelData.learning_rate;
-    	            this.input_size = modelData.input_size;
-    	            this.output_size = modelData.output_size;
     	            this.num_layers = modelData.num_layers;
     	            this.input_shape = modelData.input_shape;
 
