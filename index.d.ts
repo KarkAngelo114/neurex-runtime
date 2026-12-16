@@ -77,24 +77,16 @@ export class Runtime {
 /**
  * Tokenizes a corpus into unique words, symbols, or approximate syllables.
  */
-export function buildVocab(
-    corpus: string | string[],
-    tokenization_level?: TokenizationLevel
-): string[];
+export function buildVocab(corpus: string | string[], tokenization_level?: TokenizationLevel): string[];
 
 /** Assigns unique numeric IDs to vocabulary tokens. */
-export function buildWord2Id(vocab: string[]): Record<string, number>;
+export function buildWord2Id(vocab: string[]): Objecy;
 
 /** Tokenizes and encodes a sentence, padding or truncating it to the requested length. */
-export function Encode(
-    sentence: string,
-    word2id: Record<string, number>,
-    options?: number | EncodeOptions
-): number[];
+export function Encode(sentence: string, word2id: object, options: EncodeOptions): number[];
 
 /** Tokenizes a sentence into words, symbols, and numbers. */
 export function tokenize(sentence: string, options?: TokenizeOptions): string[];
-
 
 /**
  * @function BPE_text_tokenizer is a subword tokenization method that builds a vocabulary by repeatedly merging the most frequent adjacent pairs of characters or bytes in a training corpus.
