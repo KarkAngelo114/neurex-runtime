@@ -3027,7 +3027,7 @@
     	const buildWord2Id = (vocab) => {
     	    const SPECIAL_TOKENS = ["<PAD>", "<UNK>"];
     	    return Object.fromEntries(
-    	        [...SPECIAL_TOKENS, ...vocab].map((word, i) => [word, i])
+    	        [...new Set([...SPECIAL_TOKENS, ...vocab])].map((word, i) => [word, i])
     	    );
     	};
 
@@ -3038,14 +3038,20 @@
     	    const max_length = encodeOptions.max_length || 10;
     	    const padding_position = encodeOptions.padding_position || "right"; // default is right
     	    const tokenization_level = encodeOptions.tokenization_level || "word-level";
+    	    const padId = word2id["<PAD>"] ?? 0;
+    	    const getTokenId = (token) => {
+    	        const specialToken = token.toUpperCase();
+    	        const vocabToken = BPE_SPECIAL_TOKENS.includes(specialToken) ? specialToken : token;
+    	        return word2id[vocabToken] ?? word2id["<UNK>"];
+    	    };
 
     	    let token_array;
 
     	    if (tokenization_level.toLowerCase() === "word-level") {
-    	        token_array = tokenize(sentence).map(word => word2id[word] ?? word2id["<UNK>"]);
+    	        token_array = tokenize(sentence).map(getTokenId);
     	    }
     	    else if (tokenization_level.toLowerCase() === "sub-word-level") {
-    	        token_array = splitBySyllables(sentence).map(word => word2id[word] ?? word2id["<UNK>"]);
+    	        token_array = splitBySyllables(sentence).map(getTokenId);
     	    }
     	    else {
     	        console.error("[ERROR] Unknown tokenization strategy: ",tokenization_level);
@@ -3057,7 +3063,7 @@
     	    // this block ensures to pad the input if it's less than the given max length
     	    if (token_array.length < max_length) {
     	        const needed_length = max_length - token_array.length;
-    	        const pad = new Array(needed_length).fill(0);
+    	        const pad = new Array(needed_length).fill(padId);
 
     	        if (padding_position.toLowerCase() === "left") {
     	            token_array = [...pad, ...token_array];
