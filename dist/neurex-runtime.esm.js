@@ -2835,8 +2835,9 @@ function requireCore () {
 
 	            // Assign properties
 	            this.miscellaneous = modelData.miscellaneous;
-	            this.num_layers = modelData.num_layers;
-	            this.input_shape = modelData.input_shape;
+	            this.num_layers = modelData?.num_layers;
+	            this.input_shape = modelData?.input_shape;
+	            this.input_size = modelData?.input_size;
 
 	            const layers = parseModel(modelData.layers, weights, biases);
 	            this.layers = layers;
