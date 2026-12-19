@@ -3008,14 +3008,14 @@
     	            ? sentences
     	            : [sentences];
 
-    	        return [...new Set(data.flatMap(tokenize))];
+    	        return ["<PAD>", "<UNK>", ...new Set(data.flatMap(tokenize))];
     	    }
     	    else if (tokenization_level.toLowerCase() === "sub-word-level") {
     	        const data = Array.isArray(sentences)
     	            ? sentences
     	            : [sentences];
 
-    	        return [...new Set(data.flatMap(splitBySyllables))];
+    	        return ["<PAD>", "<UNK>", ...new Set(data.flatMap(splitBySyllables))];
     	    }
     	    else {
     	        console.error("[ERROR] Unknown tokenization strategy: ",tokenization_level);
