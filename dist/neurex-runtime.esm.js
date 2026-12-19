@@ -2345,7 +2345,6 @@ function requireLayers () {
 	            return {
 	                layer_name: "Connected Layer", 
 	                activation_function: activation[activation_function], 
-	                derivative_activation_function: activation.derivatives[activation_function],
 	                layer_size: layer_size,
 	                useBias: useBias,
 	                shapeType: "flat",
@@ -2379,7 +2378,6 @@ function requireLayers () {
 	            return {
 	                layer_name: "Convolutional Layer",
 	                activation_function: activation[activation_function],
-	                derivative_activation_function: activation.derivatives[activation_function],
 	                kernel_size: kernel_size,
 	                filters: filters,
 	                padding: padding.toLowerCase(),
@@ -2436,8 +2434,7 @@ function requireLayers () {
 
 	            return {
 	                layer_name: "Recurrent Cell", 
-	                activation_function: activation[activation_function], 
-	                derivative_activation_function: activation.derivatives[function_name],
+	                activation_function: activation[activation_function],
 	                units: units,
 	                return_sequence: return_sequence,
 	                useBias: useBias,
@@ -2471,7 +2468,6 @@ function requireLayers () {
 	            return {
 	                layer_name: "Trans Convolution",
 	                activation_function: activation[activation_function],
-	                derivative_activation_function: activation.derivatives[function_name],
 	                kernel_size: kernel_size,
 	                filters: filters,
 	                padding: padding.toLowerCase(),
@@ -2502,7 +2498,6 @@ function requireLayers () {
 	            layer_name: "Simple Attention",
 	            useBias: useBias,
 	            activation_function: activation[function_name], 
-	            derivative_activation_function: activation.derivatives[function_name],
 	            useBias: useBias,
 	            useCausalMasking: useCausalMasking,
 	            shapeType: "sequential",
@@ -2529,8 +2524,7 @@ function requireLayers () {
 	            return {
 	                layer_name: "Multi Head Attention",
 	                useBias: useBias,
-	                activation_function: activation[function_name], 
-	                derivative_activation_function: activation.derivatives[function_name],
+	                activation_function: activation[function_name],
 	                useBias: useBias,
 	                numHeads: numHeads,
 	                useCausalMasking: useCausalMasking,
