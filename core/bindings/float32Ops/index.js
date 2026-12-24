@@ -167,7 +167,7 @@ const DenseForward = (input, weightShape, activationFuncType, weights, biases) =
     };
 }
 
-const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc) => {
+const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc, returnSequence = true) => {
     // map activation function string to the activation functions above
     const activationFunction = {
         "relu": Relu,
@@ -178,8 +178,10 @@ const positionalDenseForward = (input, weights, biases, weightShape, seqLen, act
     }
 
     const [featureSize, units] = weightShape; // [featureSize, units]
-    const activatedOutput = new Float32Array(units * seqLen);
-    const z_values = new Float32Array(units * seqLen);
+    const returnSequenceEnabled = returnSequence !== false;
+    const outputLength = returnSequenceEnabled ? units * seqLen : units;
+    const activatedOutput = new Float32Array(outputLength);
+    const z_values = new Float32Array(outputLength);
 
     // apply the same shared dense projection at every timestep
     for (let t = 0; t < seqLen; t++) {
@@ -190,9 +192,12 @@ const positionalDenseForward = (input, weights, biases, weightShape, seqLen, act
 
         const output = activationFunction[activationFunc](z_t);
 
-        // write back to the final buffers
-        z_values.set(z_t, t * units);
-        activatedOutput.set(output, t * units);
+        // when returnSequence is false only the last timestep is written out
+        const writeOffset = returnSequenceEnabled ? t * units : (t === seqLen - 1 ? 0 : -1);
+        if (writeOffset >= 0) {
+            z_values.set(z_t, writeOffset);
+            activatedOutput.set(output, writeOffset);
+        }
     }
 
     return {

@@ -343,14 +343,15 @@ class Layers {
     }
 
     /**
-     * A `positionalDense` applies a connected-layer projection independently at each timestep, sharing the same weights across the sequence and returning every timestep's output.
+     * A `positionalDense` applies a connected-layer projection independently at each timestep, sharing the same weights across the sequence.
      * Unlike a recurrent cell, it has no hidden state.
      * @param {Number} units output size per timestep. Default is `32`.
      * @param {String} activation_function specify the activation function for this layer (Available: sigmoid, relu, tanh, linear, softmax). Default is `relu`.
+     * @param {Boolean} return_sequence default value is `true`. If `false`, outputs only the final timestep's output vector. If `true`, outputs every timestep's output vector.
      * @param {Boolean} useBias when set to `false`, the layer will not use bias and will skip bias initialization. Default value is `true`.
      * @returns {Object} `positional dense` layer config
      */
-    positionalDense(units = 32, activation_function = "relu", useBias = true) {
+    positionalDense(units = 32, activation_function = "relu", return_sequence = true, useBias = true) {
         if (!activation_function || !units || units <= 0) {
             throw new Error(errFlags.ARGUMENT_NULL_OR_UNDEFINED);
         }
@@ -366,6 +367,7 @@ class Layers {
             activation_function: activation[function_name],
             units: units,
             useBias: useBias,
+            return_sequence: return_sequence,
             shapeType: "sequential",
             isParametric: true,
             feedforward: (data) => pd.feedforward(data),

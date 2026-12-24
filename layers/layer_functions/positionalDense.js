@@ -13,6 +13,7 @@ const feedforward = (data) => {
     const weightShape = layerData.weightShape;
     const seqLen = layerData.seqLen || 1;
     const activation = layerData.activation_function.name;
+    const returnSequence = layerData.return_sequence ?? true;
 
     const { activatedOutput, z_values } = positionalDenseForward(
         input,
@@ -21,6 +22,7 @@ const feedforward = (data) => {
         weightShape,
         seqLen,
         activation,
+        returnSequence,
     );
 
     if (activatedOutput.some(v => Number.isNaN(v)) || z_values.some(v => Number.isNaN(v))) {

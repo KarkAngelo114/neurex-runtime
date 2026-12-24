@@ -633,7 +633,7 @@
     	    };
     	};
 
-    	const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc) => {
+    	const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc, returnSequence = true) => {
     	    // map activation function string to the activation functions above
     	    const activationFunction = {
     	        "relu": Relu,
@@ -644,8 +644,10 @@
     	    };
 
     	    const [featureSize, units] = weightShape; // [featureSize, units]
-    	    const activatedOutput = new Float32Array(units * seqLen);
-    	    const z_values = new Float32Array(units * seqLen);
+    	    const returnSequenceEnabled = returnSequence !== false;
+    	    const outputLength = returnSequenceEnabled ? units * seqLen : units;
+    	    const activatedOutput = new Float32Array(outputLength);
+    	    const z_values = new Float32Array(outputLength);
 
     	    // apply the same shared dense projection at every timestep
     	    for (let t = 0; t < seqLen; t++) {
@@ -656,9 +658,12 @@
 
     	        const output = activationFunction[activationFunc](z_t);
 
-    	        // write back to the final buffers
-    	        z_values.set(z_t, t * units);
-    	        activatedOutput.set(output, t * units);
+    	        // when returnSequence is false only the last timestep is written out
+    	        const writeOffset = returnSequenceEnabled ? t * units : (t === seqLen - 1 ? 0 : -1);
+    	        if (writeOffset >= 0) {
+    	            z_values.set(z_t, writeOffset);
+    	            activatedOutput.set(output, writeOffset);
+    	        }
     	    }
 
     	    return {
@@ -1383,15 +1388,17 @@
     	 * @param {Array<Number>} weightShape [featureSize, units]
     	 * @param {Number} seqLen sequence length
     	 * @param {String} activationFunc
+    	 * @param {Boolean} returnSequence whether to return every timestep or only the last one
     	 * @returns {{activatedOutput: Float32Array, z_values: Float32Array}}
     	 */
-    	const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc) => functions.positionalDenseForward(
+    	const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc, returnSequence = true) => functions.positionalDenseForward(
     	    input,
     	    weights,
     	    biases,
     	    weightShape,
     	    seqLen,
     	    activationFunc.toLowerCase(),
+    	    returnSequence !== false,
     	);
 
     	/**
@@ -2208,6 +2215,7 @@
     	    const weightShape = layerData.weightShape;
     	    const seqLen = layerData.seqLen || 1;
     	    const activation = layerData.activation_function.name;
+    	    const returnSequence = layerData.return_sequence ?? true;
 
     	    const { activatedOutput, z_values } = positionalDenseForward(
     	        input,
@@ -2216,6 +2224,7 @@
     	        weightShape,
     	        seqLen,
     	        activation,
+    	        returnSequence,
     	    );
 
     	    if (activatedOutput.some(v => Number.isNaN(v)) || z_values.some(v => Number.isNaN(v))) {
@@ -2592,14 +2601,15 @@
     	    }
 
     	    /**
-    	     * A `positionalDense` applies a connected-layer projection independently at each timestep, sharing the same weights across the sequence and returning every timestep's output.
+    	     * A `positionalDense` applies a connected-layer projection independently at each timestep, sharing the same weights across the sequence.
     	     * Unlike a recurrent cell, it has no hidden state.
     	     * @param {Number} units output size per timestep. Default is `32`.
     	     * @param {String} activation_function specify the activation function for this layer (Available: sigmoid, relu, tanh, linear, softmax). Default is `relu`.
+    	     * @param {Boolean} return_sequence default value is `true`. If `false`, outputs only the final timestep's output vector. If `true`, outputs every timestep's output vector.
     	     * @param {Boolean} useBias when set to `false`, the layer will not use bias and will skip bias initialization. Default value is `true`.
     	     * @returns {Object} `positional dense` layer config
     	     */
-    	    positionalDense(units = 32, activation_function = "relu", useBias = true) {
+    	    positionalDense(units = 32, activation_function = "relu", return_sequence = true, useBias = true) {
     	        if (!activation_function || !units || units <= 0) {
     	            throw new Error(errFlags.ARGUMENT_NULL_OR_UNDEFINED);
     	        }
@@ -2615,6 +2625,7 @@
     	            activation_function: activation[function_name],
     	            units: units,
     	            useBias: useBias,
+    	            return_sequence: return_sequence,
     	            shapeType: "sequential",
     	            isParametric: true,
     	            feedforward: (data) => pd.feedforward(data),
@@ -2747,7 +2758,9 @@
     	            newLayer.weightShape = layerData.weightShape;
     	        }
     	        else if (layerData.layer_name === "Positional Dense") {
-    	            newLayer = layerBuilder.positionalDense(layerData.units, layerData.activation_function_name, layerData.useBias);
+    	            // Old saved models always returned the full sequence, so default to true when field is missing.
+    	            const return_sequence = layerData.return_sequence ?? true;
+    	            newLayer = layerBuilder.positionalDense(layerData.units, layerData.activation_function_name, return_sequence, layerData.useBias);
     	            newLayer.weightShape = layerData.weightShape;
     	            newLayer.inputShape = layerData.inputShape;
     	            newLayer.outputShape = layerData.outputShape;

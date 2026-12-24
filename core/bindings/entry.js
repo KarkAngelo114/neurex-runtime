@@ -135,15 +135,17 @@ const DenseForward = (input, weights, biases, weightShape, activationFunc) =>  f
  * @param {Array<Number>} weightShape [featureSize, units]
  * @param {Number} seqLen sequence length
  * @param {String} activationFunc
+ * @param {Boolean} returnSequence whether to return every timestep or only the last one
  * @returns {{activatedOutput: Float32Array, z_values: Float32Array}}
  */
-const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc) => functions.positionalDenseForward(
+const positionalDenseForward = (input, weights, biases, weightShape, seqLen, activationFunc, returnSequence = true) => functions.positionalDenseForward(
     input,
     weights,
     biases,
     weightShape,
     seqLen,
     activationFunc.toLowerCase(),
+    returnSequence !== false,
 );
 
 /**

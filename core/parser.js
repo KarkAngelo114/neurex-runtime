@@ -112,7 +112,9 @@ const parseModel= (model_layers, weights, biases) => {
             newLayer.weightShape = layerData.weightShape;
         }
         else if (layerData.layer_name === "Positional Dense") {
-            newLayer = layerBuilder.positionalDense(layerData.units, layerData.activation_function_name, layerData.useBias);
+            // Old saved models always returned the full sequence, so default to true when field is missing.
+            const return_sequence = layerData.return_sequence ?? true;
+            newLayer = layerBuilder.positionalDense(layerData.units, layerData.activation_function_name, return_sequence, layerData.useBias);
             newLayer.weightShape = layerData.weightShape;
             newLayer.inputShape = layerData.inputShape;
             newLayer.outputShape = layerData.outputShape;
