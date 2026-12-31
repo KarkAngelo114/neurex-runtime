@@ -31,8 +31,6 @@ export interface TokenizerTrainOptions {
 
 /** a tokenizer returned by `BPE_text_tokenizer()` */
 export interface Tokenizer {
-    /** tokenizer algorithm used, currently always `"bpe"` */
-    type: string;
     /** number of tokens in the vocabulary */
     vocabSize: number;
     /** learned vocabulary, indexed by token ID */
@@ -65,7 +63,7 @@ export class Runtime {
      * @param modelData Parsed model data.
      * @param options Model-loading options.
      */
-    loadSavedModel(modelData: object, options: modelLoadingOption): Promise<void>;
+    loadSavedModel(modelData: object, options?: modelLoadingOption): Promise<void>;
 
     /**
      * Produces predictions for a batch of inputs.
@@ -80,10 +78,10 @@ export class Runtime {
 export function buildVocab(corpus: string | string[], tokenization_level?: TokenizationLevel): string[];
 
 /** Assigns unique numeric IDs to vocabulary tokens. */
-export function buildWord2Id(vocab: string[]): Objecy;
+export function buildWord2Id(vocab: string[]): { [token: string]: number };
 
 /** Tokenizes and encodes a sentence, padding or truncating it to the requested length. */
-export function Encode(sentence: string, word2id: object, options: EncodeOptions): number[];
+export function Encode(sentence: string, word2id: { [token: string]: number }, options?: number | EncodeOptions): number[];
 
 /** Tokenizes a sentence into words, symbols, and numbers. */
 export function tokenize(sentence: string, options?: TokenizeOptions): string[];

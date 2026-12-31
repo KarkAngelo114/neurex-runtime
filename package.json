@@ -5,8 +5,10 @@
   "main": "index.js",
   "module": "dist/neurex-runtime.esm.js",
   "browser": "dist/neurex-runtime.umd.js",
+  "types": "index.d.ts",
   "exports": {
       ".": {
+          "types": "./index.d.ts",
           "import": "./index.mjs",
           "require": "./index.js"
       }

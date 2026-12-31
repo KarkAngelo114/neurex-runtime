@@ -24,49 +24,59 @@ class Runtime {
      * 
      * @param {String} model - path to your model
      */
-    async loadSavedModel(modelData, options) {
+    async loadSavedModel(modelData, options = {}) {
         const showLog = options?.showLog ? true : false;
 
-        try {
-            if (!modelData) {
-                throw new Error('[ERROR]------- No JSON model provided.');
+        if (!modelData || typeof modelData !== 'object') {
+            throw new TypeError('A parsed JSON model object is required.');
+        }
+
+        if (this.layers.length > 0) {
+            throw new Error('A model is already loaded in this Runtime instance.');
+        }
+
+        if (!Array.isArray(modelData.layers) || !Array.isArray(modelData.weights) || !Array.isArray(modelData.biases)) {
+            throw new TypeError('Model data must include layers, weights, and biases arrays.');
+        }
+
+        if (modelData.layers.length === 0) {
+            throw new TypeError('Model data must include at least one layer.');
+        }
+
+        const parameterLayerCount = modelData.layers.filter(layer => layer?.isParametric).length;
+        if (modelData.weights.length !== parameterLayerCount || modelData.biases.length !== parameterLayerCount) {
+            throw new TypeError(`Model data has ${parameterLayerCount} parametric layers but ${modelData.weights.length} weight arrays and ${modelData.biases.length} bias arrays.`);
+        }
+        if (!modelData.weights.every(Array.isArray) || !modelData.biases.every(Array.isArray)) {
+            throw new TypeError('Each model weight and bias entry must be an array.');
+        }
+
+        const weights = modelData.weights.map(w => new Float32Array(w));
+        const biases = modelData.biases.map(b => new Float32Array(b));
+
+        const layers = parseModel(modelData.layers, weights, biases);
+
+        // Commit model state only after parsing succeeds.
+        this.miscellaneous = modelData.miscellaneous;
+        this.num_layers = layers.length;
+        this.input_shape = modelData.input_shape;
+        this.input_size = modelData.input_size;
+        this.layers = layers;
+
+        let totalWeights = 0;
+        let totalBiases = 0;
+
+        for (const layer of layers) {
+            if (layer.isParametric) {
+                totalWeights += layer.weights.length;
+                totalBiases += layer.biases.length;
             }
+        }
 
-            if (this.layers.length > 0) {
-                console.warn(`[WARN]------- A model is already loaded in this instance. If you're going to load another model, you have to instantiate another class`);
-                return;
-            }
-
-            const weights = modelData.weights.map(w => new Float32Array(w));
-            const biases = modelData.biases.map(b => new Float32Array(b));
-
-            // Assign properties
-            this.miscellaneous = modelData.miscellaneous;
-            this.num_layers = modelData?.num_layers;
-            this.input_shape = modelData?.input_shape;
-            this.input_size = modelData?.input_size;
-
-            const layers = parseModel(modelData.layers, weights, biases);
-            this.layers = layers;
-
-            let totalWeights = 0;
-            let totalBiases = 0;
-
-            for (const layer of layers) {
-                if (layer.isParametric) {
-                    totalWeights += layer?.weights.length || 0;
-                    totalBiases += layer?.biases.length || 0;
-                }
-            }
-
-            if (showLog) {
-                console.log('[SUCCESS] Model loaded successfully');
-                console.log("Total layers:",layers.length);
-                console.log("Total parameters:", totalWeights + totalBiases);
-            }
-            
-        } catch (error) {
-            console.error(error);
+        if (showLog) {
+            console.log('[SUCCESS] Model loaded successfully');
+            console.log("Total layers:", layers.length);
+            console.log("Total parameters:", totalWeights + totalBiases);
         }
     }
 
@@ -87,35 +97,33 @@ class Runtime {
      produces predictions based on the input data
     */
     async predict(input) {
+        if (this.layers.length === 0) {
+            throw new Error('No model is loaded in this Runtime instance.');
+        }
 
-        try {
-            if (!input) {
-                throw new Error("\n[ERROR]-------No inputs")
+        if (!Array.isArray(input)) {
+            throw new TypeError('Input must be an array of samples.');
+        }
+
+        const outputs = [];
+        for (const sample of input) {
+            if (!Array.isArray(sample) && !(sample instanceof Float32Array)) {
+                throw new TypeError('Each input sample must be an array or Float32Array.');
             }
 
-            for (let i = 0; i < input.length; i++) {
-                if (input[i].length != (this.input_shape[0] * this.input_shape[1] * this.input_shape[2]) || input[i].length != this.input_size) {
-                    this.isfailed = true;
-                    console.log(`[ERROR]------- Input data must be the same shape set in the input layer\n- Use getTensorShape() or getInputSize()\n\nInput size/shape: ${input[i].length} || Expected: [${this.input_shape}] or ${this.input_size}\n`)
-                    throw new Error(`Shape mismatch`);
-                }
+            const inputData = sample instanceof Float32Array
+                ? sample
+                : new Float32Array(sample.flat(Infinity));
 
-                input[i] = input[i] instanceof Float32Array ? input[i] : new Float32Array(input[i].flat(Infinity));
-            }            
-
-            let outputs = [];
-            for (let sample_index = 0; sample_index < input.length; sample_index++) {
-                let input_data = input[sample_index];
-
-                const {predictions} = this.#Feedforward(input_data);
-                outputs.push(predictions);
+            if (inputData.length !== (this.input_shape[0] * this.input_shape[1] * this.input_shape[2]) || inputData.length !== this.input_size) {
+                throw new Error(`Input shape mismatch: received ${inputData.length} values; expected [${this.input_shape}] or ${this.input_size}.`);
             }
 
-            return outputs;
+            const { predictions } = this.#Feedforward(inputData);
+            outputs.push(predictions);
         }
-        catch (error) {
-            console.error(error);
-        }
+
+        return outputs;
     }
 
     // ========= Private methods =======

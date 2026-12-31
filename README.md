@@ -56,7 +56,7 @@ If you're working on vanilla projects, simply you can use the CDN in the script 
     </html>
 ```
 
-The library does not directly load an `.nrx` model because the `loadSavedModel()` accepts parsed JSON only. To use your trained model, you have to convert your `.nrx` model to JSON format by going to https://neurex-documentation.vercel.app/convert-to-json.
+The library does not directly load an `.nrx` model because the `loadSavedModel()` accepts parsed JSON only. To use your trained model, export it after training. See [the Neurex official documentation](https://neurex-documentation.vercel.app/javascript-nodejs#export-to-json);
 To get the contents of your model JSON file, you can use `fetch()` (or whatever you use for fetching) just like in the example above. After parsing, you can pass the parsed JSON data to the `loadSavedModel()` to reconstruct the model.
 
 
@@ -110,17 +110,17 @@ export default App;
 
 The library also exports helper functions such as for text tokenization and encoding:
 
-- `buildVocab(sentences: String): Array<String>`
+- `buildVocab(corpus: string | string[], tokenization_level?: "word-level" | "sub-word-level"): string[]`
   - Tokenizes an input corpus into words, symbols, numbers, and removes duplicate tokens.
   - Use this to create the vocabulary from a set of sentences or a large text corpus.
 
-- `buildWord2Id(vocab: String[]): Object`
+- `buildWord2Id(vocab: string[]): { [token: string]: number }`
   - Converts a tokenized vocabulary array into a key-value object.
   - Each token is assigned a unique numeric ID for use during encoding.
 
-- `Encode(sentence: String, buildWord2Id_output: Object, max_length: Number): Array<Number>`
+- `Encode(sentence: string, word2id: { [token: string]: number }, options?: number | EncodeOptions): number[]`
   - Tokenizes a sentence and maps each token to its corresponding ID.
-  - The returned array of token IDs is padded or truncated to the specified `max_length`.
+  - Pass a number or an options object with `max_length`, `padding_position`, and `tokenization_level`; the returned IDs are padded or truncated to the requested length.
   - This output is suitable for token embedding layers in text-based models.
 
 Example usage:

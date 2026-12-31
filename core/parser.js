@@ -1,6 +1,4 @@
 const Layers = require('../layers');
-const errFlags = require('../err_flags');
-const { createTensorBuffer } = require('../utils/utils');
 
 /**
  * Use to parse the model adn restructure it back
@@ -128,8 +126,7 @@ const parseModel= (model_layers, weights, biases) => {
             newLayer.maxSequenceLength = layerData.maxSequenceLength;
         }
         else {
-            console.error(`[ERROR] Unknown layer type '${layerData.layer_name}' found in model. It might you've loaded a model that is not compatible to this version of Neurex yet nor has the corresponding layer type to map back. To confirm, you can check layer definitions in ${color.gray}https://neurex-documentation.vercel.app/javascript-nodejs#layers${color.reset} or update to the newest version of Neurex.`);
-            throw new Error(errFlags.PARSE_ERROR);
+            throw new Error(`Unknown layer type '${layerData.layer_name}' in model. The model may not be compatible with this version of Neurex Runtime.`);
         }
 
         // assign back layer IDs to all layer types

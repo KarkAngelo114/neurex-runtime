@@ -9,8 +9,8 @@ const tokenize = (sentence, options) => {
     
     // if user wants to automatically pad the tokenized words
     if (options) {
-        const minLength = options?.minLen || 10;
-        const filler = options?.filler || "<NONE>";
+        const minLength = options?.minLen ?? 10;
+        const filler = options?.filler ?? "<NONE>";
 
         if (tokenize.length < minLength) {
             const neededPad = Math.abs(tokenize.length - minLength);
@@ -80,7 +80,7 @@ const buildWord2Id = (vocab) => {
 const Encode = (sentence, word2id, options) => {
     // Accept either an options object or a plain number for `max_length`.
     const encodeOptions = typeof options === "number" ? { max_length: options } : (options || {});
-    const max_length = encodeOptions.max_length || 10;
+    const max_length = encodeOptions.max_length ?? 10;
     const padding_position = encodeOptions.padding_position || "right"; // default is right
     const tokenization_level = encodeOptions.tokenization_level || "word-level"
     const padId = word2id["<PAD>"] ?? 0;
